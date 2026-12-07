@@ -200,7 +200,7 @@ extension DashboardView {
                     .font(.headline)
                     .foregroundStyle(.primary)
 
-                Text(viewModel.errorMessage ?? "Pull down to refresh once weather access is available.")
+                Text(viewModel.errorMessage ?? String(localized: "Pull down to refresh once weather access is available.", comment: "Home weather card hint when weather is unavailable"))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(3)

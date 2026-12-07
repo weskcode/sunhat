@@ -650,7 +650,7 @@ struct WeatherAlertDisplay: Sendable, Identifiable {
         case .heat: return "thermometer.high"
         case .frost: return "snowflake"
         case .storm: return "cloud.bolt.rain.fill"
-        case .flood: return "water.wave"
+        case .flood: return "water.waves"
         case .tornado: return "tornado"
         case .hurricane: return "hurricane"
         case .blizzard: return "snow"

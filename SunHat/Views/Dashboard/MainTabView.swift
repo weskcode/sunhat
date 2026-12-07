@@ -85,9 +85,7 @@ struct MainTabView: View {
         .task {
             consumePendingIntentDestination()
             consumePendingNotificationDestination()
-            await lifecyclePrompts.recordForegroundOpenIfNeeded(
-                hasPositiveEngagementSignal: onboardingCoordinator.hasCreatedFirstReminder
-            )
+            await lifecyclePrompts.recordForegroundOpenIfNeeded()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIScene.willEnterForegroundNotification)) { _ in
             consumePendingIntentDestination()
@@ -107,9 +105,7 @@ struct MainTabView: View {
             switch scenePhase {
             case .active:
                 Task {
-                    await lifecyclePrompts.recordForegroundOpenIfNeeded(
-                        hasPositiveEngagementSignal: onboardingCoordinator.hasCreatedFirstReminder
-                    )
+                    await lifecyclePrompts.recordForegroundOpenIfNeeded()
                 }
             case .background:
                 lifecyclePrompts.endForegroundSession()
@@ -145,37 +141,12 @@ struct MainTabView: View {
                         lifecyclePrompts.handleNotificationPromptChoice(shouldEnable: true)
                     }
                 }
-            case .enjoyment:
-                Button("Not Really") {
-                    lifecyclePrompts.handleEnjoymentResponse(isEnjoying: false)
-                }
-                Button("Yes") {
-                    lifecyclePrompts.handleEnjoymentResponse(isEnjoying: true)
-                }
-            case .review:
-                Button("Not Now", role: .cancel) {
-                    lifecyclePrompts.deferReviewRequest()
-                }
-                Button("Review SunHat") {
-                    lifecyclePrompts.handleReviewRequest()
-                }
             }
         } message: { prompt in
             switch prompt {
             case .notification:
                 Text("SunHat can only alert you when weather matches your tasks if notifications are enabled.")
-            case .enjoyment:
-                Text("A quick answer helps us decide whether to ask for a review or collect feedback.")
-            case .review:
-                Text("Reviews help more people discover weather-triggered reminders.")
             }
-        }
-        .sheet(isPresented: $lifecyclePrompts.showsFeedbackForm) {
-            AppFeedbackFormView(
-                feedbackText: $lifecyclePrompts.feedbackText,
-                onSubmit: lifecyclePrompts.submitFeedback,
-                onCancel: lifecyclePrompts.dismissFeedback
-            )
         }
     }
 

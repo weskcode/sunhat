@@ -311,7 +311,6 @@ struct SunTimesCard: View {
                 .fill(.thickMaterial)
         )
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Sunrise and sunset times")
     }
 }
 
@@ -454,10 +453,10 @@ struct TriggerPredictionCard: View {
     
     private var likelihoodText: String {
         switch prediction.likelihood {
-        case 0..<0.3: return "Low"
-        case 0.3..<0.6: return "Medium"
-        case 0.6..<0.8: return "High"
-        default: return "Very High"
+        case 0..<0.3: return String(localized: "Low", comment: "Likelihood that a reminder's weather condition will be met")
+        case 0.3..<0.6: return String(localized: "Medium", comment: "Likelihood that a reminder's weather condition will be met")
+        case 0.6..<0.8: return String(localized: "High", comment: "Likelihood that a reminder's weather condition will be met")
+        default: return String(localized: "Very High", comment: "Likelihood that a reminder's weather condition will be met")
         }
     }
 }

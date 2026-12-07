@@ -119,7 +119,7 @@ struct WeatherView: View {
     /// available. Placeholder zeros are never rendered as real measurements.
     private var weatherUnavailableSection: some View {
         ContentUnavailableView {
-            Label(String(localized: "Weather Unavailable", comment: "Title of the weather tab's unavailable state"), systemImage: "cloud.slash")
+            Label(String(localized: "Weather Unavailable", comment: "Title of the weather tab's unavailable state"), systemImage: "cloud.fill")
         } description: {
             Text("SunHat couldn't load weather for this location. Check your connection and location settings, then try again.", comment: "Description of the weather tab's unavailable state")
         } actions: {
@@ -161,7 +161,7 @@ struct WeatherView: View {
     /// Shared section header used by both CurrentConditionsSection.swift and
     /// ForecastAndAlertsSections.swift, so it stays internal rather than
     /// private to this file.
-    func sectionHeader(title: String, icon: String, color: Color = .primary) -> some View {
+    func sectionHeader(title: LocalizedStringKey, icon: String, color: Color = .primary) -> some View {
         HStack {
             Label(title, systemImage: icon)
                 .font(.headline)

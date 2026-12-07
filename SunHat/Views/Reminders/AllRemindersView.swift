@@ -128,7 +128,7 @@ struct AllRemindersView: View {
         ) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(deletionErrorMessage ?? "Please try again.")
+            Text(deletionErrorMessage ?? String(localized: "Please try again.", comment: "Fallback message when deleting a reminder fails"))
         }
     }
 

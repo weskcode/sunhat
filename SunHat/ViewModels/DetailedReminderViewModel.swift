@@ -20,7 +20,12 @@ final class DetailedReminderViewModel: ObservableObject {
     @Published var triggerHistory: [ReminderHistory] = []
     @Published var livePrediction: LivePrediction?
     @Published var isLoading = false
+    /// Failures of user actions (save, pause, history); the view shows them in an alert.
     @Published var errorMessage: String?
+    /// Why current weather isn't shown; displayed in place instead of an alert,
+    /// since automatic reloads repeat while the reason lasts.
+    @Published var weatherUnavailableMessage: String?
+    @Published var isPredictionUnavailable = false
     
     @Published var temperatureUnit: TemperatureUnit = .fahrenheit
     
@@ -278,7 +283,8 @@ final class DetailedReminderViewModel: ObservableObject {
             do {
                 guard let location = getCurrentLocation() else {
                     guard generation == loadGeneration else { return }
-                    errorMessage = String(localized: "Add a location or enable Location Services to load accurate weather for this reminder.", comment: "Error shown on the reminder detail screen when no location is available for a weather load")
+                    weatherUnavailableMessage = String(localized: "Add a location or enable Location Services to load accurate weather for this reminder.", comment: "Error shown on the reminder detail screen when no location is available for a weather load")
+                    isPredictionUnavailable = livePrediction == nil
                     isLoading = false
                     logger.warning("Skipped current weather load because no reminder or device location is available")
                     return
@@ -289,13 +295,17 @@ final class DetailedReminderViewModel: ObservableObject {
                 // A newer load supersedes this one; never overwrite its result.
                 guard generation == loadGeneration else { return }
                 currentWeatherData = weatherData
+                weatherUnavailableMessage = nil
                 isLoading = false
                 calculateLivePrediction()
             } catch is CancellationError {
                 return
             } catch {
                 guard generation == loadGeneration else { return }
-                errorMessage = error.localizedDescription
+                if currentWeatherData == nil {
+                    weatherUnavailableMessage = String(localized: "Weather couldn't be loaded. SunHat will try again shortly.", comment: "Shown on the reminder detail screen when current weather fails to load")
+                }
+                isPredictionUnavailable = livePrediction == nil
                 isLoading = false
                 logger.error("Failed to load current weather: \(error.localizedDescription)")
             }
@@ -314,7 +324,10 @@ final class DetailedReminderViewModel: ObservableObject {
     }
     
     private func calculateLivePrediction() {
-        guard let condition = reminder.triggerCondition else { return }
+        guard let condition = reminder.triggerCondition else {
+            isPredictionUnavailable = true
+            return
+        }
 
         let generation = loadGeneration
         predictionUpdateTask?.cancel()
@@ -324,6 +337,7 @@ final class DetailedReminderViewModel: ObservableObject {
                 // Fetch forecast data
                 guard let location = getCurrentLocation() else {
                     logger.warning("Skipped live prediction because no reminder or device location is available")
+                    isPredictionUnavailable = livePrediction == nil
                     return
                 }
 
@@ -337,9 +351,11 @@ final class DetailedReminderViewModel: ObservableObject {
 
                 guard generation == loadGeneration, !Task.isCancelled else { return }
                 livePrediction = prediction
+                isPredictionUnavailable = false
             } catch is CancellationError {
                 return
             } catch {
+                isPredictionUnavailable = livePrediction == nil
                 logger.error("Failed to calculate live prediction: \(error.localizedDescription)")
             }
         }

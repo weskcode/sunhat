@@ -8,25 +8,10 @@
 import SwiftUI
 
 extension WeatherCondition {
+    /// Same symbols as `icon`, so every condition, including windy, drizzle,
+    /// sleet and hail, shows a real symbol instead of a question mark.
     var iconName: String {
-        switch self {
-        case .clear:
-            return "sun.max.fill"
-        case .partlyCloudy:
-            return "cloud.sun.fill"
-        case .cloudy, .overcast:
-            return "cloud.fill"
-        case .rain:
-            return "cloud.rain.fill"
-        case .thunderstorm:
-            return "cloud.bolt.rain.fill"
-        case .snow:
-            return "cloud.snow.fill"
-        case .fog:
-            return "cloud.fog.fill"
-        default:
-            return "questionmark.circle.fill"
-        }
+        icon
     }
 
     var iconColor: Color {
@@ -37,13 +22,15 @@ extension WeatherCondition {
             return .yellow
         case .cloudy, .overcast:
             return .gray
-        case .rain, .thunderstorm:
+        case .rain, .drizzle, .thunderstorm:
             return .blue
-        case .snow:
+        case .snow, .sleet, .hail:
             return .cyan
         case .fog:
             return .gray
-        default:
+        case .windy:
+            return .teal
+        case .unknown:
             return .gray
         }
     }

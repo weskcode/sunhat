@@ -38,14 +38,25 @@ struct AdManagerGateTests {
     private func makeManager(
         appOpenCount: Int,
         trackingStatus: TrackingStatusKind = .denied,
-        consentUpdateDelayMilliseconds: UInt64 = 0
+        consentUpdateDelayMilliseconds: UInt64 = 0,
+        canRequestAds: Bool = true
+    ) -> (AdManager, StubTrackingAuthorizer, Box) {
+        let box = Box()
+        box.canRequestAds = canRequestAds
+        return makeManager(appOpenCount: appOpenCount, trackingStatus: trackingStatus, consentUpdateDelayMilliseconds: consentUpdateDelayMilliseconds, box: box)
+    }
+
+    private func makeManager(
+        appOpenCount: Int,
+        trackingStatus: TrackingStatusKind,
+        consentUpdateDelayMilliseconds: UInt64,
+        box: Box
     ) -> (AdManager, StubTrackingAuthorizer, Box) {
         let defaults = UserDefaults(suiteName: Self.suiteName)!
         defaults.removePersistentDomain(forName: Self.suiteName)
         defaults.set(appOpenCount, forKey: "appLifecyclePrompt.appOpenCount")
 
         let tracking = StubTrackingAuthorizer(statusKind: trackingStatus)
-        let box = Box()
         let manager = AdManager(
             userDefaults: defaults,
             tracking: tracking,
@@ -60,12 +71,14 @@ struct AdManagerGateTests {
                     try? await Task.sleep(for: .milliseconds(consentUpdateDelayMilliseconds))
                 }
                 box.events.append("consentUpdate")
-            }
+            },
+            canRequestAds: { box.canRequestAds }
         )
         return (manager, tracking, box)
     }
 
     final class Box {
+        var canRequestAds = true
         var startCount = 0
         var events: [String] = []
     }
@@ -118,6 +131,41 @@ struct AdManagerGateTests {
         manager.sceneDidChange(active: true)
         manager.evaluateActivation()
         await settle { box.startCount > 1 }
+
+        #expect(box.startCount == 1)
+        #expect(manager.isStarted)
+    }
+
+    @Test("The SDK stays off while consent does not allow ad requests")
+    func sdkWaitsForConsent() async {
+        let (manager, _, box) = makeManager(appOpenCount: 5, canRequestAds: false)
+        StoreManager.shared.overrideEntitlementStateForTesting(.notEntitled)
+        defer { StoreManager.shared.clearEntitlementOverrideForTesting() }
+
+        manager.sceneDidChange(active: true)
+        await settle { box.events.contains("consentUpdate") }
+        await settle { box.startCount > 0 }
+
+        #expect(box.events.contains("consentUpdate"))
+        #expect(box.startCount == 0)
+        #expect(!manager.isStarted)
+    }
+
+    @Test("The SDK starts on a later foreground once consent allows ad requests")
+    func sdkStartsWhenConsentArrivesLater() async {
+        let (manager, _, box) = makeManager(appOpenCount: 5, canRequestAds: false)
+        StoreManager.shared.overrideEntitlementStateForTesting(.notEntitled)
+        defer { StoreManager.shared.clearEntitlementOverrideForTesting() }
+
+        manager.sceneDidChange(active: true)
+        await settle { box.events.contains("consentUpdate") }
+        await settle { box.startCount > 0 }
+        #expect(box.startCount == 0)
+
+        box.canRequestAds = true
+        manager.sceneDidChange(active: false)
+        manager.sceneDidChange(active: true)
+        await settle { manager.isStarted }
 
         #expect(box.startCount == 1)
         #expect(manager.isStarted)

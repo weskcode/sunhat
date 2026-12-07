@@ -77,14 +77,15 @@ subscription go to review until each of these exists:
 
 ## 3. Privacy nutrition labels (App Store Connect)
 
-> **Blocker: `NSPrivacyTrackingDomains` is empty.** Verified that
-> GoogleMobileAds 12.14.0 and UserMessagingPlatform 3.1.0 declare neither
-> `NSPrivacyTracking` nor `NSPrivacyTrackingDomains` in their bundled
-> manifests, so `SunHat/PrivacyInfo.xcprivacy` is the app's only tracking
-> declaration. Apple expects a non-empty domain list whenever
-> `NSPrivacyTracking` is `true`. Populate it from Google's current published
-> list at <https://developers.google.com/admob/ios/privacy> before submitting,
-> the values change, so read them at go-live rather than reusing an old list.
+> **Tracking domains.** GoogleMobileAds 12.14.0 and UserMessagingPlatform
+> 3.1.0 declare neither `NSPrivacyTracking` nor `NSPrivacyTrackingDomains` in
+> their bundled manifests, so `SunHat/PrivacyInfo.xcprivacy` is the app's only
+> tracking declaration. It lists `googlesyndication.com`,
+> `googleadservices.com` and `doubleclick.net`. `google.com` is left out on
+> purpose: iOS blocks declared tracking domains when the user has not allowed
+> tracking, and Google's consent (UMP) endpoints live under `google.com`, so
+> listing it could stop the consent form from loading. Recheck Google's list
+> at <https://developers.google.com/admob/ios/privacy> before each submission.
 
 With AdMob + ATT, the previous "no tracking" posture changes. Declare:
 
@@ -94,9 +95,9 @@ With AdMob + ATT, the previous "no tracking" posture changes. Declare:
   functionality, weather; unchanged), plus Google's ad-performance data per
   https://support.google.com/admob/answer/10787689 (Google's own label
   guidance for AdMob publishers).
-- The app-level privacy manifest (`SunHat/PrivacyInfo.xcprivacy`) now sets
-  `NSPrivacyTracking = true`; Google's SDK ships its own manifest declaring
-  its domains/data, and Xcode aggregates both into the privacy report.
+- The app-level privacy manifest (`SunHat/PrivacyInfo.xcprivacy`) sets
+  `NSPrivacyTracking = true` and declares the tracking domains above. Google's
+  SDKs do not declare tracking domains themselves.
 
 ## 4. Hosted legal pages
 

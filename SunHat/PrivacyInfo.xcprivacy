@@ -14,7 +14,10 @@
 	     Google's own documented ad-serving/ad-cookie domains
 	     (business.safety.google/adscookies), narrowed to the ones AdMob
 	     banner ads actually use — SunHat has no Firebase/Analytics/YouTube
-	     SDKs, so those Google properties are excluded. Revisit if the ad
+	     SDKs, so those Google properties are excluded. google.com is excluded
+	     too: iOS blocks declared tracking domains without ATT consent, and
+	     Google's consent (UMP) endpoints live under google.com, so listing it
+	     could stop the consent form from loading. Revisit if the ad
 	     stack changes. See docs/MONETIZATION_GOLIVE.md. -->
 	<key>NSPrivacyTracking</key>
 	<true/>
@@ -23,7 +26,6 @@
 		<string>googlesyndication.com</string>
 		<string>googleadservices.com</string>
 		<string>doubleclick.net</string>
-		<string>google.com</string>
 	</array>
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>

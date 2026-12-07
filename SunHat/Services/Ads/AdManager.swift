@@ -79,6 +79,7 @@ final class AdManager {
     private let tracking: TrackingAuthorizing
     private let startSDK: () -> Void
     private let requestConsentInfoUpdate: (RequestParameters) async throws -> Void
+    private let canRequestAds: () -> Bool
     private var isEvaluating = false
     /// Guards the consent-fetch-then-SDK-start sequence started by
     /// `startSDKAfterConsent()`. Separate from `isEvaluating` on purpose: that
@@ -92,7 +93,11 @@ final class AdManager {
         self.init(
             userDefaults: .standard,
             tracking: SystemTrackingAuthorizer(),
-            startSDK: { MobileAds.shared.start() },
+            startSDK: {
+                // SunHat is rated 4+, so ads must suit general audiences.
+                MobileAds.shared.requestConfiguration.maxAdContentRating = .general
+                MobileAds.shared.start()
+            },
             requestConsentInfoUpdate: { try await ConsentInformation.shared.requestConsentInfoUpdate(with: $0) }
         )
     }
@@ -104,12 +109,14 @@ final class AdManager {
         startSDK: @escaping () -> Void,
         requestConsentInfoUpdate: @escaping (RequestParameters) async throws -> Void = {
             try await ConsentInformation.shared.requestConsentInfoUpdate(with: $0)
-        }
+        },
+        canRequestAds: @escaping () -> Bool = { ConsentInformation.shared.canRequestAds }
     ) {
         self.userDefaults = userDefaults
         self.tracking = tracking
         self.startSDK = startSDK
         self.requestConsentInfoUpdate = requestConsentInfoUpdate
+        self.canRequestAds = canRequestAds
     }
 
     /// Unresolved live entitlement blocks ads even when a cached free-tier state exists.
@@ -165,8 +172,8 @@ final class AdManager {
         isSceneActive = active
         if active {
             evaluateActivation()
-            // A consent form that couldn't present earlier (e.g. a system
-            // permission alert was up) gets another chance each foreground.
+            // Consent was revoked after the SDK started: re-gather it. Users
+            // whose SDK never started retry through evaluateActivation above.
             if isStarted && effectiveAllowsAdRequests && consentBlocksAds {
                 Task { await gatherConsentConcurrently() }
             }
@@ -221,14 +228,21 @@ final class AdManager {
         Task {
             defer { isStartingSDK = false }
             await fetchConsentUpdate()
+            // Gather consent before the SDK starts: Google's policy is to start
+            // it only once UMP says ads may be requested. A form that can't show
+            // yet is retried on the next foreground through evaluateActivation.
+            await presentConsentFormIfRequired()
             // Re-check: the user may have become Ad-Free, or another
             // activation pass may already have started the SDK, while this
             // awaited.
             guard !isStarted, effectiveAllowsAdRequests else { return }
+            guard canRequestAds() else {
+                logger.info("Google Mobile Ads SDK not started: consent does not allow ad requests yet")
+                return
+            }
             startSDK()
             isStarted = true
             logger.info("Google Mobile Ads SDK started (user is not Ad-Free)")
-            await presentConsentFormIfRequired()
         }
     }
 
@@ -243,8 +257,10 @@ final class AdManager {
                 if let error {
                     AdManager.shared.logger.error("Privacy options form failed: \(error.localizedDescription)")
                 }
-                // The user may have just revoked consent — re-gate the ad slots.
+                // The user may have just revoked or granted consent: re-gate the
+                // ad slots, and start the SDK now if consent newly allows it.
                 AdManager.shared.refreshConsentState()
+                AdManager.shared.evaluateActivation()
             }
         }
     }

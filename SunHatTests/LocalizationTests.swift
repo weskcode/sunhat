@@ -17,8 +17,19 @@ private enum LocalizationCatalog {
         let value: String?
     }
 
+    struct PluralVariations: Decodable {
+        let plural: [String: Localization]?
+    }
+
     struct Localization: Decodable {
         let stringUnit: StringUnit?
+        let variations: PluralVariations?
+
+        /// The plain value, or every plural form when the entry is pluralized.
+        var values: [String] {
+            if let value = stringUnit?.value { return [value] }
+            return variations?.plural?.values.compactMap { $0.stringUnit?.value } ?? []
+        }
     }
 
     struct Entry: Decodable {
@@ -63,7 +74,8 @@ struct LocalizableCatalogTests {
         for (key, entry) in file.strings {
             if entry.shouldTranslate == false { continue }
             if key.isEmpty { continue } // an empty source string trivially needs no translation
-            guard let value = entry.localizations?["es"]?.stringUnit?.value, !value.isEmpty else {
+            let values = entry.localizations?["es"]?.values ?? []
+            guard !values.isEmpty, values.allSatisfy({ !$0.isEmpty }) else {
                 missing.append(key)
                 continue
             }
@@ -101,11 +113,11 @@ struct LocalizableCatalogTests {
         let file = try LocalizationCatalog.load("LocalizableCatalog")
         var mismatches: [String] = []
         for (key, entry) in file.strings {
-            guard let value = entry.localizations?["es"]?.stringUnit?.value else { continue }
             let enSpecs = LocalizationCatalog.formatSpecifiers(in: key)
-            let esSpecs = LocalizationCatalog.formatSpecifiers(in: value)
-            if enSpecs != esSpecs {
-                mismatches.append(key)
+            for value in entry.localizations?["es"]?.values ?? [] {
+                if LocalizationCatalog.formatSpecifiers(in: value) != enSpecs {
+                    mismatches.append(key)
+                }
             }
         }
         #expect(mismatches.isEmpty, "Format specifier mismatch for: \(mismatches.prefix(20))")

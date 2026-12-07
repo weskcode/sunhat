@@ -108,7 +108,7 @@ struct StreamlinedWeatherConditionsSection: View {
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(sky.displayName), \(viewModel.customReminder.selectedSkyConditions.contains(sky) ? "selected" : "not selected")")
+        .accessibilityLabel(sky.displayName)
         .accessibilityAddTraits(viewModel.customReminder.selectedSkyConditions.contains(sky) ? .isSelected : [])
     }
 

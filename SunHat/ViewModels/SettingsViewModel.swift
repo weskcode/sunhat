@@ -332,16 +332,13 @@ final class SettingsViewModel {
         }
     }
 
+    /// Opens the App Store's write-a-review page. The system review prompt may
+    /// show nothing after a tap, so an explicit button must not rely on it.
     func rateApp() {
-        Task { @MainActor in
-            if let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene {
-                if #available(iOS 18.0, *) {
-                    AppStore.requestReview(in: scene)
-                } else {
-                    SKStoreReviewController.requestReview()
-                }
-            }
-        }
+        open(
+            AppSupportLinks.writeReviewURL,
+            failureMessage: String(localized: "Couldn't open the App Store. Search for SunHat in the App Store to leave a review.", comment: "Error shown when the App Store review page can't be opened")
+        )
     }
 
     func openTermsOfService() {

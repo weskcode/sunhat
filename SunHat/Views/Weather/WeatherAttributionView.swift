@@ -14,41 +14,73 @@ import OSLog
 
 struct WeatherAttributionView: View {
     private static let logger = Logger(subsystem: "org.wesley.sunhat", category: "WeatherAttributionView")
+    /// Apple's published attribution page, used only when WeatherKit's own
+    /// attribution can't be loaded (for example offline).
+    private static let fallbackLegalPageURL = URL(string: "https://weatherkit.apple.com/legal-attribution.html")!
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var attribution: WeatherKit.WeatherAttribution?
+    @State private var didFailToLoad = false
 
     var body: some View {
-        // The task is attached to this ZStack, not to the conditional Link
-        // below, because a container whose only content is an `if` with no
-        // `else` has no children while the condition is false — SwiftUI never
-        // mounts it, so a `.task` there never runs. Color.clear keeps the
-        // container real (and the 20pt height reserved) while the attribution
-        // is still loading or unavailable.
-        ZStack {
-            if let attribution {
-                Link(destination: attribution.legalPageURL) {
-                    AsyncImage(url: markURL(for: attribution)) { image in
-                        image
-                            .resizable()
-                            .scaledToFit()
-                    } placeholder: {
-                        EmptyView()
-                    }
+        VStack(spacing: 4) {
+            mark
+
+            if attribution != nil || didFailToLoad {
+                Link(destination: attribution?.legalPageURL ?? Self.fallbackLegalPageURL) {
+                    Text("Other data sources", comment: "Link to Apple Weather's legal attribution page, shown under the Apple Weather mark")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .underline()
                 }
-                .accessibilityLabel(Text("Weather data attribution", comment: "Accessibility label for the Apple Weather attribution link"))
-            } else {
-                Color.clear
             }
         }
-        .frame(height: 20)
         .task {
             do {
                 attribution = try await WeatherKit.WeatherService.shared.attribution
             } catch {
+                didFailToLoad = true
                 Self.logger.error("Failed to load WeatherKit attribution: \(error.localizedDescription)")
             }
         }
+    }
+
+    /// The Apple Weather mark, or the plain-text mark when the image can't be
+    /// shown, so weather data is never displayed without attribution.
+    @ViewBuilder
+    private var mark: some View {
+        if let attribution {
+            Link(destination: attribution.legalPageURL) {
+                AsyncImage(url: markURL(for: attribution)) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image
+                            .resizable()
+                            .scaledToFit()
+                            .frame(height: 20)
+                    case .failure:
+                        textMark
+                    default:
+                        Color.clear
+                            .frame(height: 20)
+                    }
+                }
+            }
+            .accessibilityLabel(Text("Weather data attribution", comment: "Accessibility label for the Apple Weather attribution link"))
+        } else if didFailToLoad {
+            textMark
+        } else {
+            Color.clear
+                .frame(height: 20)
+        }
+    }
+
+    private var textMark: some View {
+        Text(verbatim: "\u{F8FF} Weather")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.primary)
+            .frame(minHeight: 20)
+            .accessibilityLabel(Text("Apple Weather", comment: "Accessibility label for the text form of the Apple Weather mark"))
     }
 
     private func markURL(for attribution: WeatherKit.WeatherAttribution) -> URL {

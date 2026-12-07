@@ -290,13 +290,13 @@ list changes.
 
 None. SunHat has no accounts.
 
-🔴 **Blocker:** `NSPrivacyTrackingDomains` in `SunHat/PrivacyInfo.xcprivacy`
-is still **empty**. Apple expects a non-empty domain list whenever
-`NSPrivacyTracking` is `true`. Populate from Google's current published list
-at <https://developers.google.com/admob/ios/privacy>, read it at go-live
-rather than reusing an old copy. Verified that GoogleMobileAds 12.14.0 and
-UserMessagingPlatform 3.1.0 declare neither key in their own manifests, so
-this file is the app's only tracking declaration.
+`NSPrivacyTrackingDomains` in `SunHat/PrivacyInfo.xcprivacy` lists
+`googlesyndication.com`, `googleadservices.com` and `doubleclick.net`; see
+`docs/MONETIZATION_GOLIVE.md` §3 for why `google.com` is left out. GoogleMobileAds
+12.14.0 and UserMessagingPlatform 3.1.0 declare neither key in their own
+manifests, so this file is the app's only tracking declaration. Recheck
+Google's list at <https://developers.google.com/admob/ios/privacy> before
+each submission.
 
 ---
 
@@ -408,7 +408,7 @@ on any screen displaying weather data.
       `docs/MONETIZATION_GOLIVE.md` §1)
 - [ ] Publish the AdMob GDPR consent message: without it, EEA/UK users get
       no ads at all (the app fails safe)
-- [ ] Populate `NSPrivacyTrackingDomains`
+- [x] Populate `NSPrivacyTrackingDomains`
 - [ ] Create both subscription products with full `en` + `es` metadata and
       paywall review screenshots
 - [ ] Bring `sunhat.apphq.online/privacy` in line with the in-app policy

@@ -7,6 +7,16 @@ import SwiftUI
 
 struct ReadOnlyNotificationSettingsView: View {
     let config: NotificationConfig?
+    /// Shown when the notification has no custom title, matching what the
+    /// delivered notification uses.
+    let reminderTitle: String
+
+    /// The default placeholder message is never delivered, so it isn't shown either.
+    private var displayedMessage: String? {
+        guard let message = config?.message, !message.isEmpty else { return nil }
+        let defaultMessage = String(localized: "Your weather condition has been met!", comment: "Default notification body")
+        return message == defaultMessage ? nil : message
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -17,14 +27,14 @@ struct ReadOnlyNotificationSettingsView: View {
                             .font(.title3)
                             .foregroundStyle(.blue)
 
-                        Text(config.title.isEmpty ? "Default Title" : config.title)
+                        Text(config.title.isEmpty ? reminderTitle : config.title)
                             .font(.subheadline)
                             .fontWeight(.medium)
                             .foregroundStyle(.primary)
                     }
 
-                    if !config.message.isEmpty {
-                        Text(config.message)
+                    if let displayedMessage {
+                        Text(displayedMessage)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .padding(.leading, 28)

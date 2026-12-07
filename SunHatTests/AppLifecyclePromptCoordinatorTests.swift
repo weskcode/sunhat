@@ -23,7 +23,7 @@ struct AppLifecyclePromptCoordinatorTests {
             settingsOpener: RecordingPromptSettingsOpener()
         )
 
-        await coordinator.recordForegroundOpenIfNeeded(hasPositiveEngagementSignal: false)
+        await coordinator.recordForegroundOpenIfNeeded()
 
         #expect(coordinator.activePrompt == .notification(.openSettings))
     }
@@ -39,7 +39,7 @@ struct AppLifecyclePromptCoordinatorTests {
             settingsOpener: RecordingPromptSettingsOpener()
         )
 
-        await coordinator.recordForegroundOpenIfNeeded(hasPositiveEngagementSignal: false)
+        await coordinator.recordForegroundOpenIfNeeded()
 
         #expect(coordinator.activePrompt == .notification(.requestPermission))
     }
@@ -55,7 +55,7 @@ struct AppLifecyclePromptCoordinatorTests {
             settingsOpener: RecordingPromptSettingsOpener()
         )
 
-        await coordinator.recordForegroundOpenIfNeeded(hasPositiveEngagementSignal: false)
+        await coordinator.recordForegroundOpenIfNeeded()
 
         #expect(coordinator.activePrompt == nil)
     }
@@ -70,93 +70,10 @@ struct AppLifecyclePromptCoordinatorTests {
             settingsOpener: RecordingPromptSettingsOpener()
         )
 
-        await coordinator.recordForegroundOpenIfNeeded(hasPositiveEngagementSignal: false)
-        await coordinator.recordForegroundOpenIfNeeded(hasPositiveEngagementSignal: false)
+        await coordinator.recordForegroundOpenIfNeeded()
+        await coordinator.recordForegroundOpenIfNeeded()
 
         #expect(defaults.integer(forKey: "appLifecyclePrompt.appOpenCount") == 1)
-    }
-
-    @Test("Seventh open asks for enjoyment when no positive engagement signal exists")
-    func seventhOpenAsksEnjoymentQuestion() async {
-        let defaults = makeDefaults()
-        defaults.set(6, forKey: "appLifecyclePrompt.appOpenCount")
-        let permissions = StubPromptNotificationPermissionProvider(status: .authorized)
-        let coordinator = AppLifecyclePromptCoordinator(
-            defaults: defaults,
-            notificationPermissions: permissions,
-            settingsOpener: RecordingPromptSettingsOpener()
-        )
-
-        await coordinator.recordForegroundOpenIfNeeded(hasPositiveEngagementSignal: false)
-
-        #expect(coordinator.activePrompt == .enjoyment)
-    }
-
-    @Test("Positive engagement on seventh open routes directly to review prompt")
-    func positiveEngagementRoutesToReviewPrompt() async {
-        let defaults = makeDefaults()
-        defaults.set(6, forKey: "appLifecyclePrompt.appOpenCount")
-        let permissions = StubPromptNotificationPermissionProvider(status: .authorized)
-        let coordinator = AppLifecyclePromptCoordinator(
-            defaults: defaults,
-            notificationPermissions: permissions,
-            settingsOpener: RecordingPromptSettingsOpener()
-        )
-
-        await coordinator.recordForegroundOpenIfNeeded(hasPositiveEngagementSignal: true)
-
-        #expect(coordinator.activePrompt == .review)
-    }
-
-    @Test("Negative enjoyment response opens feedback form")
-    func negativeEnjoymentRoutesToFeedback() {
-        let coordinator = AppLifecyclePromptCoordinator(
-            defaults: makeDefaults(),
-            notificationPermissions: StubPromptNotificationPermissionProvider(status: .authorized),
-            settingsOpener: RecordingPromptSettingsOpener()
-        )
-        coordinator.activePrompt = .enjoyment
-
-        coordinator.handleEnjoymentResponse(isEnjoying: false)
-
-        #expect(coordinator.activePrompt == nil)
-        #expect(coordinator.showsFeedbackForm)
-    }
-
-    @Test("Submitting feedback opens a mail URL")
-    func submittingFeedbackOpensMailURL() async throws {
-        let opener = RecordingPromptSettingsOpener()
-        let coordinator = AppLifecyclePromptCoordinator(
-            defaults: makeDefaults(),
-            notificationPermissions: StubPromptNotificationPermissionProvider(status: .authorized),
-            settingsOpener: opener
-        )
-        coordinator.feedbackText = "I need better forecast controls."
-
-        coordinator.submitFeedback()
-
-        try await waitUntil { opener.openedURLs.count == 1 }
-        #expect(opener.openedURLs.first?.scheme == "mailto")
-        #expect(opener.openedURLs.first?.absoluteString.contains(AppSupportLinks.feedbackEmail) == true)
-    }
-
-    @Test("Submitted feedback includes device and version metadata")
-    func submittingFeedbackIncludesDiagnosticMetadata() async throws {
-        let opener = RecordingPromptSettingsOpener()
-        let coordinator = AppLifecyclePromptCoordinator(
-            defaults: makeDefaults(),
-            notificationPermissions: StubPromptNotificationPermissionProvider(status: .authorized),
-            settingsOpener: opener
-        )
-        coordinator.feedbackText = "I need better forecast controls."
-
-        coordinator.submitFeedback()
-
-        try await waitUntil { opener.openedURLs.count == 1 }
-        let body = opener.openedURLs.first?.absoluteString ?? ""
-        #expect(body.contains("App%20Version"))
-        #expect(body.contains("Device"))
-        #expect(body.contains("iOS%20Version"))
     }
 
     @Test("Notification prompt is not repeated for an open count already prompted")
@@ -171,9 +88,44 @@ struct AppLifecyclePromptCoordinatorTests {
             settingsOpener: RecordingPromptSettingsOpener()
         )
 
-        await coordinator.recordForegroundOpenIfNeeded(hasPositiveEngagementSignal: false)
+        await coordinator.recordForegroundOpenIfNeeded()
 
         #expect(coordinator.activePrompt == nil)
+    }
+
+    @Test("Seventh open asks the system for a review directly, without a custom question")
+    func seventhOpenRequestsSystemReviewDirectly() async {
+        let defaults = makeDefaults()
+        defaults.set(6, forKey: "appLifecyclePrompt.appOpenCount")
+        let reviewRequests = ReviewRequestCounter()
+        let coordinator = AppLifecyclePromptCoordinator(
+            defaults: defaults,
+            notificationPermissions: StubPromptNotificationPermissionProvider(status: .authorized),
+            settingsOpener: RecordingPromptSettingsOpener(),
+            requestReview: { reviewRequests.count += 1; return true }
+        )
+
+        await coordinator.recordForegroundOpenIfNeeded()
+
+        #expect(reviewRequests.count == 1)
+        #expect(coordinator.activePrompt == nil)
+        #expect(defaults.bool(forKey: "appLifecyclePrompt.didCompleteReviewFlow") == true)
+    }
+
+    @Test("A review request that no active scene received is retried on a later open")
+    func droppedReviewRequestIsNotMarkedComplete() async {
+        let defaults = makeDefaults()
+        defaults.set(6, forKey: "appLifecyclePrompt.appOpenCount")
+        let coordinator = AppLifecyclePromptCoordinator(
+            defaults: defaults,
+            notificationPermissions: StubPromptNotificationPermissionProvider(status: .authorized),
+            settingsOpener: RecordingPromptSettingsOpener(),
+            requestReview: { false }
+        )
+
+        await coordinator.recordForegroundOpenIfNeeded()
+
+        #expect(defaults.bool(forKey: "appLifecyclePrompt.didCompleteReviewFlow") == false)
     }
 
     @Test("Review flow is suppressed once it has already completed")
@@ -181,82 +133,18 @@ struct AppLifecyclePromptCoordinatorTests {
         let defaults = makeDefaults()
         defaults.set(6, forKey: "appLifecyclePrompt.appOpenCount")
         defaults.set(true, forKey: "appLifecyclePrompt.didCompleteReviewFlow")
-        let permissions = StubPromptNotificationPermissionProvider(status: .authorized)
+        let reviewRequests = ReviewRequestCounter()
         let coordinator = AppLifecyclePromptCoordinator(
             defaults: defaults,
-            notificationPermissions: permissions,
-            settingsOpener: RecordingPromptSettingsOpener()
+            notificationPermissions: StubPromptNotificationPermissionProvider(status: .authorized),
+            settingsOpener: RecordingPromptSettingsOpener(),
+            requestReview: { reviewRequests.count += 1; return true }
         )
 
-        await coordinator.recordForegroundOpenIfNeeded(hasPositiveEngagementSignal: true)
+        await coordinator.recordForegroundOpenIfNeeded()
 
+        #expect(reviewRequests.count == 0)
         #expect(coordinator.activePrompt == nil)
-    }
-
-    @Test("Requesting a review marks the review flow complete")
-    func handleReviewRequestMarksFlowComplete() {
-        let defaults = makeDefaults()
-        let coordinator = AppLifecyclePromptCoordinator(
-            defaults: defaults,
-            notificationPermissions: StubPromptNotificationPermissionProvider(status: .authorized),
-            settingsOpener: RecordingPromptSettingsOpener()
-        )
-        coordinator.activePrompt = .review
-
-        coordinator.handleReviewRequest()
-
-        #expect(coordinator.activePrompt == nil)
-        #expect(defaults.bool(forKey: "appLifecyclePrompt.didCompleteReviewFlow") == true)
-    }
-
-    @Test("Deferring a review marks the review flow complete without requesting a review")
-    func deferReviewRequestMarksFlowComplete() {
-        let defaults = makeDefaults()
-        let coordinator = AppLifecyclePromptCoordinator(
-            defaults: defaults,
-            notificationPermissions: StubPromptNotificationPermissionProvider(status: .authorized),
-            settingsOpener: RecordingPromptSettingsOpener()
-        )
-        coordinator.activePrompt = .review
-
-        coordinator.deferReviewRequest()
-
-        #expect(coordinator.activePrompt == nil)
-        #expect(defaults.bool(forKey: "appLifecyclePrompt.didCompleteReviewFlow") == true)
-    }
-
-    @Test("Dismissing the feedback form marks the review flow complete and clears the draft")
-    func dismissFeedbackClearsDraftAndCompletesFlow() {
-        let defaults = makeDefaults()
-        let coordinator = AppLifecyclePromptCoordinator(
-            defaults: defaults,
-            notificationPermissions: StubPromptNotificationPermissionProvider(status: .authorized),
-            settingsOpener: RecordingPromptSettingsOpener()
-        )
-        coordinator.showsFeedbackForm = true
-        coordinator.feedbackText = "Draft feedback"
-
-        coordinator.dismissFeedback()
-
-        #expect(coordinator.showsFeedbackForm == false)
-        #expect(coordinator.feedbackText.isEmpty)
-        #expect(defaults.bool(forKey: "appLifecyclePrompt.didCompleteReviewFlow") == true)
-    }
-
-    @Test("Submitting empty feedback falls back to a default message")
-    func submittingEmptyFeedbackUsesDefaultMessage() async throws {
-        let opener = RecordingPromptSettingsOpener()
-        let coordinator = AppLifecyclePromptCoordinator(
-            defaults: makeDefaults(),
-            notificationPermissions: StubPromptNotificationPermissionProvider(status: .authorized),
-            settingsOpener: opener
-        )
-        coordinator.feedbackText = "   "
-
-        coordinator.submitFeedback()
-
-        try await waitUntil { opener.openedURLs.count == 1 }
-        #expect(opener.openedURLs.first?.absoluteString.contains("I%20have%20feedback%20about%20SunHat") == true)
     }
 
     @Test("Enabling notifications with an undetermined system status requests authorization")
@@ -347,6 +235,11 @@ private final class StubPromptNotificationPermissionProvider: NotificationPermis
         status = .authorized
         return true
     }
+}
+
+@MainActor
+private final class ReviewRequestCounter {
+    var count = 0
 }
 
 @MainActor

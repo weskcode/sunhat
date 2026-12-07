@@ -312,7 +312,7 @@ final class WeatherViewModel: ObservableObject {
             alerts.append(.init(
                 id: .init(),
                 title: String(localized: "SunHat Heat Advisory", comment: "Title of an in-app weather advisory; 'SunHat' is the app name and should not be translated"),
-                description: String(localized: "Current temperature is above SunHat's 95°F advisory threshold.", comment: "In-app weather advisory description"),
+                description: String(localized: "Current temperature is above SunHat's \(displayTemperature(95))\(temperatureUnit.symbol) advisory threshold.", comment: "In-app weather advisory description; the placeholder is the threshold with its unit, e.g. 95°F or 35°C"),
                 severity: .advisory,
                 area: locationName,
                 instructions: String(localized: "Stay hydrated and limit time outdoors", comment: "In-app weather advisory instructions"),
@@ -562,7 +562,11 @@ final class WeatherViewModel: ObservableObject {
     private func formatConditionDescription(_ condition: TriggerConditionData?) -> String {
         guard let condition = condition else { return String(localized: "No condition set", comment: "Trigger prediction summary when a reminder has no condition configured") }
 
-        let tempStr = String(format: "%.1f°", condition.targetTemperature)
+        // Conditions are stored in Fahrenheit; show them in the user's unit.
+        func degrees(_ fahrenheit: Double) -> String {
+            "\(displayTemperature(fahrenheit, fractionDigits: 1))°"
+        }
+        let tempStr = degrees(condition.targetTemperature)
 
         switch condition.comparisonType {
         case .above:
@@ -573,7 +577,7 @@ final class WeatherViewModel: ObservableObject {
             return String(localized: "When temp = \(tempStr)", comment: "Short trigger prediction summary; keep the '=' comparison symbol")
         case .between:
             if let min = condition.minTemperature, let max = condition.maxTemperature {
-                return String(localized: "When temp between \(String(format: "%.1f°", min)) and \(String(format: "%.1f°", max))", comment: "Short trigger prediction summary for a temperature range")
+                return String(localized: "When temp between \(degrees(min)) and \(degrees(max))", comment: "Short trigger prediction summary for a temperature range")
             }
             return String(localized: "When temp = \(tempStr)", comment: "Short trigger prediction summary; keep the '=' comparison symbol")
         }
@@ -585,6 +589,8 @@ final class WeatherViewModel: ObservableObject {
 
         let targetTemp = condition.targetTemperature
         let currentTemp = data.temperature
+        // The ratio heuristics below only make sense for positive Fahrenheit values.
+        guard targetTemp > 0, currentTemp > 0 else { return 0.3 }
 
         switch condition.comparisonType {
         case .above:
@@ -611,12 +617,17 @@ final class WeatherViewModel: ObservableObject {
 
         let targetTemp = condition.targetTemperature
 
+        let estimate: Date?
         if condition.comparisonType == .above && current.temperature < targetTemp {
-            return Calendar.current.date(bySettingHour: 15, minute: 0, second: 0, of: now)
+            estimate = Calendar.current.date(bySettingHour: 15, minute: 0, second: 0, of: now)
         } else if condition.comparisonType == .below && current.temperature > targetTemp {
-            return Calendar.current.date(bySettingHour: 6, minute: 0, second: 0, of: now)
+            estimate = Calendar.current.date(bySettingHour: 6, minute: 0, second: 0, of: now)
+        } else {
+            estimate = nil
         }
-        
-        return nil
+
+        // A time that has already passed today is no estimate at all.
+        guard let estimate, estimate > now else { return nil }
+        return estimate
     }
 }
