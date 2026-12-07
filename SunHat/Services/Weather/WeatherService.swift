@@ -31,6 +31,13 @@ final class WeatherService: ObservableObject {
         // Actor will be created in configure
     }
 
+    /// Configures only when nothing has yet, so a caller that needs the service
+    /// never resets the caches of a configuration that already happened.
+    func configureIfNeeded(modelContainer: ModelContainer) async {
+        guard weatherActor == nil else { return }
+        await configure(modelContainer: modelContainer)
+    }
+
     func configure(modelContainer: ModelContainer, openWeatherMapKey: String? = nil) async {
         let modelContext = modelContainer.mainContext
         self.weatherActor = WeatherServiceActor(modelContext: modelContext)
@@ -87,6 +94,8 @@ final class WeatherService: ObservableObject {
     }
 
     func clearCache() async {
+        // Trigger evaluation shares this cache, so clear it even before configuration.
+        await WeatherResponseCache.shared.removeAll()
         guard let weatherActor else { return }
         await weatherActor.clearCache()
     }
@@ -116,6 +125,10 @@ class WeatherServiceActor {
     private var recentWeather: [String: (id: UUID, fetchedAt: Date, data: WeatherDataDTO, latitude: Double, longitude: Double)] = [:]
     private var cacheGeneration = 0
     private let rateLimiter = RateLimiter()
+    private let historyRetention: TimeInterval = 35 * 24 * 60 * 60
+    private let cleanupInterval: TimeInterval = 24 * 60 * 60
+    private var lastCleanup: Date?
+    private var historyStore: WeatherHistoryStore?
 
     private let logger = Logger(subsystem: "org.wesley.sunhat", category: "WeatherServiceActor")
 
@@ -126,14 +139,24 @@ class WeatherServiceActor {
         self.now = now
     }
 
+    /// Created off the main thread so its SwiftData work never runs there.
+    private func store() async -> WeatherHistoryStore {
+        if let historyStore { return historyStore }
+        let container = modelContainer
+        let created = await Task.detached { WeatherHistoryStore(modelContainer: container) }.value
+        if let historyStore { return historyStore }
+        historyStore = created
+        return created
+    }
+
     func configure(openWeatherMapKey: String? = nil) async {
 
         // Initialize providers in priority order
         var newProviders: [any WeatherAPI] = []
 
-        // Add Apple WeatherKit (always available)
-        let appleWeatherKitAPI = AppleWeatherKitAPI()
-        newProviders.append(appleWeatherKitAPI)
+        // Apple WeatherKit is always available; the shared response cache lets
+        // trigger evaluation reuse this fetch instead of calling WeatherKit again.
+        newProviders.append(CachingWeatherAPI(base: AppleWeatherKitAPI(), maxAge: 0))
 
         // Add OpenWeatherMap only if API key is provided
         if let apiKey = openWeatherMapKey, !apiKey.isEmpty {
@@ -194,7 +217,7 @@ class WeatherServiceActor {
 
                 // Convert DTO to WeatherData and cache the result
                 let weatherData = weatherDataDTO.toWeatherData()
-                await cacheWeatherData(weatherData, for: location, generation: generation)
+                await cacheWeatherData(weatherData, dto: weatherDataDTO, for: location, generation: generation)
                 guard generation == cacheGeneration else { throw CancellationError() }
                 let fetchedAt = weatherData.timestamp
                 recentWeather = recentWeather.filter {
@@ -280,128 +303,112 @@ class WeatherServiceActor {
             return age >= 0 && (age < cacheExpirationInterval || (allowExpired && age <= offlineCacheExpirationInterval)) &&
                 CLLocation(latitude: entry.latitude, longitude: entry.longitude).distance(from: location) <= 1_000
         }).max(by: { $0.fetchedAt < $1.fetchedAt }) {
-            let weather = entry.data.toWeatherData()
-            weather.id = entry.id
-            weather.locationLatitude = entry.latitude
-            weather.locationLongitude = entry.longitude
-            weather.timestamp = entry.fetchedAt
-            weather.observationTime = entry.fetchedAt
-            weather.lastUpdated = entry.fetchedAt
-            weather.expiresAt = entry.fetchedAt.addingTimeInterval(cacheExpirationInterval)
-            return weather
+            return makeWeather(
+                from: entry.data, id: entry.id, fetchedAt: entry.fetchedAt,
+                latitude: entry.latitude, longitude: entry.longitude
+            )
         }
-        // Use simpler descriptor without key paths that cause issues
-        var descriptor = FetchDescriptor<WeatherData>(
-            sortBy: [SortDescriptor(\.timestamp, order: .reverse)]
-        )
-        descriptor.fetchLimit = 50
 
         do {
-            let results = try modelContext.fetch(descriptor)
-
-            for weatherData in results {
-                let cachedLatitude = weatherData.location?.latitude ?? weatherData.locationLatitude
-                let cachedLongitude = weatherData.location?.longitude ?? weatherData.locationLongitude
-
-                guard CLLocation(latitude: cachedLatitude, longitude: cachedLongitude)
-                    .distance(from: location) <= 1_000 else {
-                    continue
-                }
-
-                let dataAge = now().timeIntervalSince(weatherData.timestamp)
-
-                if dataAge >= 0 && (dataAge < cacheExpirationInterval || (allowExpired && dataAge <= offlineCacheExpirationInterval)) {
-                    logger.debug("Found cached weather data, age: \(dataAge) seconds")
-                    return weatherData
-                }
-            }
+            let sample = try await store().latestSample(
+                latitude: location.coordinate.latitude,
+                longitude: location.coordinate.longitude,
+                maxAge: cacheExpirationInterval,
+                allowExpiredUpTo: allowExpired ? offlineCacheExpirationInterval : nil,
+                now: currentTime
+            )
+            guard let sample else { return nil }
+            logger.debug("Found cached weather data, age: \(currentTime.timeIntervalSince(sample.fetchedAt)) seconds")
+            return makeWeather(
+                from: sample.dto, id: sample.id, fetchedAt: sample.fetchedAt,
+                latitude: sample.latitude, longitude: sample.longitude
+            )
         } catch {
             logger.error("Failed to fetch cached weather data: \(error)")
+            return nil
         }
-
-        return nil
     }
-    
-    private func cacheWeatherData(_ weatherData: WeatherData, for location: CLLocation, generation: Int) async {
+
+    /// An unmanaged copy for callers; persisted rows stay inside `WeatherHistoryStore`.
+    private func makeWeather(
+        from dto: WeatherDataDTO,
+        id: UUID,
+        fetchedAt: Date,
+        latitude: Double,
+        longitude: Double
+    ) -> WeatherData {
+        let weather = dto.toWeatherData()
+        weather.id = id
+        weather.locationLatitude = latitude
+        weather.locationLongitude = longitude
+        weather.timestamp = fetchedAt
+        weather.observationTime = fetchedAt
+        weather.lastUpdated = fetchedAt
+        weather.expiresAt = fetchedAt.addingTimeInterval(cacheExpirationInterval)
+        return weather
+    }
+
+    private func cacheWeatherData(_ weatherData: WeatherData, dto: WeatherDataDTO, for location: CLLocation, generation: Int) async {
         guard generation == cacheGeneration else { return }
         // Separate LocationData rows can outlive samples; keep history coordinates on the sample.
         let latitude = (location.coordinate.latitude * 100).rounded() / 100
         let longitude = (location.coordinate.longitude * 100).rounded() / 100
+        let timestamp = now()
         weatherData.locationLatitude = latitude
         weatherData.locationLongitude = longitude
-        weatherData.timestamp = now()
-        weatherData.lastUpdated = now()
-        weatherData.expiresAt = Calendar.current.date(byAdding: .minute, value: 15, to: now())
+        weatherData.timestamp = timestamp
+        weatherData.lastUpdated = timestamp
+        weatherData.expiresAt = timestamp.addingTimeInterval(cacheExpirationInterval)
 
         do {
-            let now = weatherData.timestamp
-            let recentCutoff = now.addingTimeInterval(-cacheExpirationInterval)
-            let recentSamples = FetchDescriptor<WeatherData>(predicate: #Predicate { sample in
-                sample.locationLatitude == latitude && sample.locationLongitude == longitude &&
-                sample.timestamp >= recentCutoff && sample.timestamp <= now
-            })
             // Forced refreshes still return fresh conditions; history needs only one sample per interval.
-            guard try modelContext.fetchCount(recentSamples) == 0 else {
-                await cleanupOldCache()
-                return
+            // The store rejects the write itself if clearCache ran meanwhile, so it can never restore data.
+            let inserted = try await store().recordSample(
+                dto,
+                id: weatherData.id,
+                latitude: latitude,
+                longitude: longitude,
+                at: timestamp,
+                dedupeInterval: cacheExpirationInterval,
+                generation: generation
+            )
+            if inserted {
+                logger.debug("Cached weather data for location: \(location.coordinate.latitude, privacy: .private), \(location.coordinate.longitude, privacy: .private)")
             }
-            modelContext.insert(weatherData)
-            try modelContext.save()
-            logger.debug("Cached weather data for location: \(location.coordinate.latitude, privacy: .private), \(location.coordinate.longitude, privacy: .private)")
         } catch {
             logger.error("Failed to cache weather data: \(error)")
         }
 
-        // Clean up old cache entries
-        await cleanupOldCache()
+        await cleanupOldCacheIfDue()
     }
-    
-    private func cleanupOldCache() async {
-        let cutoffDate = Calendar.current.date(byAdding: .day, value: -35, to: now()) ?? now()
 
-        let descriptor = FetchDescriptor<WeatherData>(
-            predicate: #Predicate { weatherData in
-                weatherData.timestamp < cutoffDate
-            },
-            sortBy: [SortDescriptor(\.timestamp, order: .forward)]
-        )
+    /// Runs on the first fetch of each process, then at most once a day.
+    private func cleanupOldCacheIfDue() async {
+        let currentTime = now()
+        if let lastCleanup, currentTime.timeIntervalSince(lastCleanup) < cleanupInterval { return }
 
         do {
-            let oldEntries = try modelContext.fetch(descriptor)
-
-            for entry in oldEntries {
-                for forecast in entry.forecastDays {
-                    modelContext.delete(forecast)
-                }
-                modelContext.delete(entry)
-            }
-            try modelContext.save()
-            logger.debug("Cleaned up \(oldEntries.count) old cache entries")
+            let removed = try await store().cleanup(olderThan: currentTime.addingTimeInterval(-historyRetention))
+            lastCleanup = currentTime
+            logger.debug("Cleaned up \(removed) old cache entries")
         } catch {
             logger.error("Failed to cleanup old cache: \(error)")
         }
     }
-    
+
     func clearCache() async {
         cacheGeneration += 1
         recentWeather.removeAll()
-        let descriptor = FetchDescriptor<WeatherData>()
+        await WeatherResponseCache.shared.removeAll()
 
         do {
-            let allEntries = try modelContext.fetch(descriptor)
-            for entry in allEntries {
-                for forecast in entry.forecastDays {
-                    modelContext.delete(forecast)
-                }
-                modelContext.delete(entry)
-            }
-            try modelContext.save()
+            try await store().removeAll(generation: cacheGeneration)
             logger.info("Cleared all cached weather data")
         } catch {
             logger.error("Failed to clear cache: \(error)")
         }
     }
-    
+
     // MARK: - Background Refresh
 
     func performFetch(for location: CLLocation, forceRefresh: Bool) async throws {

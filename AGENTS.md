@@ -14,3 +14,15 @@ or falling back to an older OS. Installing any other runtime requires named
 approval of the exact version. Reuse devices; device creation, cloning, deletion,
 and erasure require the owner's named approval. Pin test destinations to the
 installed OS and use `-parallel-testing-enabled NO` to prevent test-device clones.
+
+## Owner rulings
+
+Recorded 2026-12-07 for the performance-audit fixes:
+
+- Background weather refresh is scheduled at launch, on each return to the
+  foreground, and after onboarding grants notifications. It runs only while
+  notifications are allowed.
+- Weather history storage stays as is. History reads skip forecast rows, but
+  stored samples keep their forecast children until a deliberate storage change.
+- Performance work must not change visuals. Verify each affected screen with
+  before-and-after screenshots.

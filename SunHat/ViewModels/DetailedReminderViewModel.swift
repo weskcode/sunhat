@@ -33,13 +33,14 @@ final class DetailedReminderViewModel: ObservableObject {
     private var weatherService = WeatherService.shared
     private var locationManager = CLLocationManager()
     private var cancellables = Set<AnyCancellable>()
-    private let timers = DetailedReminderTimers()
+    private let liveUpdateInterval: TimeInterval = 5 * 60
 
     // In-flight load ownership: a newer load bumps the generation and cancels
     // the previous task so a stale response can never overwrite newer state.
     private var loadGeneration = 0
     private var weatherLoadTask: Task<Void, Never>?
     private var predictionUpdateTask: Task<Void, Never>?
+    private var liveUpdateTask: Task<Void, Never>?
     
     private let logger = Logger(subsystem: "org.wesley.sunhat", category: "DetailedReminderViewModel")
     
@@ -47,7 +48,6 @@ final class DetailedReminderViewModel: ObservableObject {
     
     init(reminder: WeatherReminder) {
         self.reminder = reminder
-        setupBindings()
     }
     
     // MARK: - Public Methods
@@ -61,25 +61,18 @@ final class DetailedReminderViewModel: ObservableObject {
     
     func loadTriggerHistory() {
         guard let modelContext = modelContext else { return }
-        
+
         let thirtyDaysAgo = Calendar.current.date(byAdding: .day, value: -30, to: Date()) ?? Date()
-
         let reminderID = reminder.id
+        let descriptor = FetchDescriptor<ReminderHistory>(
+            predicate: #Predicate { history in
+                history.timestamp >= thirtyDaysAgo && history.weatherReminder?.id == reminderID
+            },
+            sortBy: [SortDescriptor(\.timestamp, order: .reverse)]
+        )
 
-        // Fetch all history entries without predicate to avoid Sendable keypath issues
-        let descriptor = FetchDescriptor<ReminderHistory>()
-        
         do {
-            let allHistory = try modelContext.fetch(descriptor)
-            // Filter by reminder ID and date programmatically
-            self.triggerHistory = allHistory
-                .filter { history in
-                    history.weatherReminder?.id == reminderID
-                }
-                .filter { history in
-                    history.timestamp >= thirtyDaysAgo
-                }
-                .sorted { $0.timestamp > $1.timestamp }
+            triggerHistory = try modelContext.fetch(descriptor)
             logger.info("Loaded \(self.triggerHistory.count) history entries")
         } catch {
             logger.error("Failed to load trigger history: \(error.localizedDescription)")
@@ -87,28 +80,32 @@ final class DetailedReminderViewModel: ObservableObject {
         }
     }
     
+    /// Reloads weather, and with it the live prediction, every 5 minutes while
+    /// the screen is visible. `configure` already ran the first load.
     func startLivePrediction() {
-        timers.predictionTimer?.invalidate()
-        calculateLivePrediction()
-        
-        // Update prediction every 5 minutes
-        timers.predictionTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.calculateLivePrediction()
+        liveUpdateTask?.cancel()
+        let interval = liveUpdateInterval
+        liveUpdateTask = Task { [weak self] in
+            while true {
+                do {
+                    try await Task.sleep(for: .seconds(interval))
+                } catch {
+                    return
+                }
+                guard let self else { return }
+                self.loadCurrentWeather()
             }
         }
     }
-    
+
     func stopLivePrediction() {
-        timers.predictionTimer?.invalidate()
-        timers.predictionTimer = nil
+        liveUpdateTask?.cancel()
+        liveUpdateTask = nil
         predictionUpdateTask?.cancel()
         predictionUpdateTask = nil
     }
 
     func stopWeatherRefresh() {
-        timers.weatherRefreshTimer?.invalidate()
-        timers.weatherRefreshTimer = nil
         weatherLoadTask?.cancel()
         weatherLoadTask = nil
     }
@@ -256,18 +253,6 @@ final class DetailedReminderViewModel: ObservableObject {
     }
     
     // MARK: - Private Methods
-    
-    private func setupBindings() {
-        // Since WeatherReminder is a SwiftData @Model and not an ObservableObject,
-        // we need to use a different approach to observe changes
-        timers.weatherRefreshTimer?.invalidate()
-        timers.weatherRefreshTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.loadCurrentWeather()
-            }
-        }
-        timers.weatherRefreshTimer?.fire() // Trigger immediately on setup
-    }
     
     private func loadUserPreferences() {
         guard let modelContext = modelContext else { return }
@@ -450,16 +435,6 @@ final class DetailedReminderViewModel: ObservableObject {
         }
     }
 
-}
-
-nonisolated private final class DetailedReminderTimers {
-    var predictionTimer: Timer?
-    var weatherRefreshTimer: Timer?
-
-    deinit {
-        predictionTimer?.invalidate()
-        weatherRefreshTimer?.invalidate()
-    }
 }
 
 // MARK: - Supporting Data Models

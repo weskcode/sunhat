@@ -86,13 +86,14 @@ final class WeatherViewModel: ObservableObject {
         weatherService: any WeatherProviding,
         locationManager: LocationManaging
     ) {
-        self.weatherModelActor = WeatherModelActor(modelContainer: modelContainer)
+        self.weatherModelActor = nil
         self.modelContainer = modelContainer
         self.weatherService = weatherService
         self.locationManager = locationManager
 
         Task { @MainActor in
             bindService()
+            weatherModelActor = await WeatherModelActor.makeOffMain(modelContainer: modelContainer)
             await loadAllData(forceRefresh: false)
         }
     }
@@ -120,10 +121,10 @@ final class WeatherViewModel: ObservableObject {
     /// Supplies the real (shared, app-group) model container and kicks off the first load.
     /// Safe to call multiple times, only the first call wires up the actor.
     func configure(modelContainer: ModelContainer) {
-        guard weatherModelActor == nil else { return }
-        weatherModelActor = WeatherModelActor(modelContainer: modelContainer)
+        guard self.modelContainer == nil else { return }
         self.modelContainer = modelContainer
         Task { @MainActor in
+            weatherModelActor = await WeatherModelActor.makeOffMain(modelContainer: modelContainer)
             await loadAllData(forceRefresh: false)
         }
     }
@@ -336,21 +337,20 @@ final class WeatherViewModel: ObservableObject {
     /// enough stored data stays `nil`, the UI shows "Not enough history yet"
     /// rather than an invented placeholder.
     private func loadHistorical(at location: CLLocation, generation: Int) async {
-        func temp(daysAgo: Int) async -> Double? {
-            guard let date = Self.calendar.date(byAdding: .day, value: -daysAgo, to: Date()) else {
-                return nil
-            }
-            return await getHistoricalTemp(for: date, at: location)
-        }
-
-        let yesterday = await temp(daysAgo: 1)
-        let lastWeek = await temp(daysAgo: 7)
-        let monthlyAverage = await storedMonthlyAverage(at: location)
+        let history = await storedHistory(at: location)
         guard generation == loadGeneration else { return }
 
-        yesterdayTemp = yesterday
-        lastWeekTemp = lastWeek
-        historicalAvgTemp = monthlyAverage
+        let today = Date()
+        func temp(daysAgo: Int) -> Double? {
+            guard let date = Self.calendar.date(byAdding: .day, value: -daysAgo, to: today) else {
+                return nil
+            }
+            return Self.temperature(onSameDayAs: date, in: history)
+        }
+
+        yesterdayTemp = temp(daysAgo: 1)
+        lastWeekTemp = temp(daysAgo: 7)
+        historicalAvgTemp = Self.monthlyAverage(in: history, month: Self.calendar.component(.month, from: today))
     }
 
     private func loadTriggers(with data: WeatherData, generation: Int) async {
@@ -522,57 +522,39 @@ final class WeatherViewModel: ObservableObject {
         }
     }
 
-    private func getHistoricalTemp(for date: Date, at location: CLLocation) async -> Double? {
-        guard let weatherModelActor = weatherModelActor else {
+    /// One read of the stored history, shared by every historical comparison.
+    private func storedHistory(at location: CLLocation) async -> [WeatherDataTransfer] {
+        guard let weatherModelActor else {
             logger.error("WeatherModelActor not available")
-            return nil
+            return []
         }
-        
+
         do {
-            let weatherData = try await weatherModelActor.fetchHistoricalWeatherData(
-                for: location,
-                daysBack: 365
-            )
-
-            // Find the weather data closest to the same day/month as the target date
-            let calendar = Calendar.current
-            let targetDay = calendar.component(.day, from: date)
-            let targetMonth = calendar.component(.month, from: date)
-
-            let matching = weatherData.first { data in
-                let dataDay = calendar.component(.day, from: data.timestamp)
-                let dataMonth = calendar.component(.month, from: data.timestamp)
-                return dataDay == targetDay && dataMonth == targetMonth
-            }
-
-            return matching?.temperature
+            return try await weatherModelActor.fetchHistoricalWeatherData(for: location, daysBack: 365)
         } catch {
-            logger.error("Failed to fetch historical temperature: \(error)")
-            return nil
+            logger.error("Failed to fetch historical weather: \(error)")
+            return []
         }
     }
 
-    /// Average of stored temperatures at this location for the current month
-    /// (any year). Returns `nil` when fewer than 3 samples exist, no fixed
-    /// seasonal constants are ever substituted.
-    private func storedMonthlyAverage(at location: CLLocation) async -> Double? {
-        guard let weatherModelActor else { return nil }
+    /// The first stored temperature on the same day and month as `date`.
+    static func temperature(onSameDayAs date: Date, in history: [WeatherDataTransfer]) -> Double? {
+        let targetDay = calendar.component(.day, from: date)
+        let targetMonth = calendar.component(.month, from: date)
+        return history.first { data in
+            calendar.component(.day, from: data.timestamp) == targetDay &&
+                calendar.component(.month, from: data.timestamp) == targetMonth
+        }?.temperature
+    }
 
-        do {
-            let stored = try await weatherModelActor.fetchHistoricalWeatherData(
-                for: location,
-                daysBack: 365
-            )
-            let currentMonth = Self.calendar.component(.month, from: Date())
-            let samples = stored
-                .filter { Self.calendar.component(.month, from: $0.timestamp) == currentMonth }
-                .map(\.temperature)
-            guard samples.count >= 3 else { return nil }
-            return samples.reduce(0, +) / Double(samples.count)
-        } catch {
-            logger.error("Failed to compute stored monthly average: \(error)")
-            return nil
-        }
+    /// Average of stored temperatures for `month` (any year). Returns `nil` when
+    /// fewer than 3 samples exist; no fixed seasonal constants are substituted.
+    static func monthlyAverage(in history: [WeatherDataTransfer], month: Int) -> Double? {
+        let samples = history
+            .filter { calendar.component(.month, from: $0.timestamp) == month }
+            .map(\.temperature)
+        guard samples.count >= 3 else { return nil }
+        return samples.reduce(0, +) / Double(samples.count)
     }
     
     // MARK: - Display Calculation Helpers

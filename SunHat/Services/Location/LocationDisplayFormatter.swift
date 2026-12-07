@@ -14,14 +14,37 @@ enum LocationDisplayFormatter {
         String(localized: "Current Location", comment: "Displayed in place of an exact location when using GPS")
     }
 
+    /// The last resolved name, keyed by the coordinate rounded to about 1 km, so
+    /// repeated refreshes at the same place skip the geocoding network call.
+    private static var lastGeocodedName: (key: String, name: String)?
+    /// Bumped on clear, so a lookup in flight during a privacy reset is not cached.
+    private static var cacheEpoch = 0
+
+    static func clearCachedNames() {
+        cacheEpoch += 1
+        lastGeocodedName = nil
+    }
+
     static func reverseGeocodedName(for location: CLLocation) async -> String {
+        let key = String(format: "%.2f,%.2f", location.coordinate.latitude, location.coordinate.longitude)
+        if let lastGeocodedName, lastGeocodedName.key == key {
+            return lastGeocodedName.name
+        }
+
         guard let request = MKReverseGeocodingRequest(location: location) else {
             return currentLocationLabel
         }
 
+        let epoch = cacheEpoch
         do {
             let mapItems = try await request.mapItems
-            return mapItems.compactMap(displayName(from:)).first ?? currentLocationLabel
+            guard let name = mapItems.compactMap(displayName(from:)).first else {
+                return currentLocationLabel
+            }
+            if epoch == cacheEpoch {
+                lastGeocodedName = (key, name)
+            }
+            return name
         } catch {
             return currentLocationLabel
         }

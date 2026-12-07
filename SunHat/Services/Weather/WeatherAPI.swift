@@ -40,8 +40,8 @@ final class AppleWeatherKitAPI: WeatherAPI {
     
     func fetchCurrentWeather(for location: CLLocation) async throws -> WeatherDataDTO {
         do {
-            let weather = try await weatherService.weather(for: location)
-            return mapCurrentWeather(weather.currentWeather, at: location)
+            let current = try await weatherService.weather(for: location, including: .current)
+            return mapCurrentWeather(current, at: location)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -53,10 +53,7 @@ final class AppleWeatherKitAPI: WeatherAPI {
 
     @available(iOS 26, *)
     func fetchExtendedWeatherData(for location: CLLocation) async throws -> WeatherDataDTO {
-        let weather = try await weatherService.weather(for: location)
-
-        // Use iOS 26+ WeatherKit features
-        let currentWeather = weather.currentWeather
+        let currentWeather = try await weatherService.weather(for: location, including: .current)
 
         // Enhanced mapping with iOS 26+ features
         return mapEnhancedCurrentWeather(currentWeather, at: location)
@@ -91,9 +88,12 @@ final class AppleWeatherKitAPI: WeatherAPI {
     
     func fetchForecast(for location: CLLocation, days: Int = 7) async throws -> [ForecastDayDTO] {
         do {
-            let weather = try await weatherService.weather(for: location)
-            let aggregates = hourlyAggregatesByDay(weather.hourlyForecast.forecast)
-            return weather.dailyForecast.forecast.prefix(days).map { dailyWeather in
+            let (hourlyForecast, dailyForecast) = try await weatherService.weather(
+                for: location,
+                including: .hourly, .daily
+            )
+            let aggregates = hourlyAggregatesByDay(hourlyForecast.forecast)
+            return dailyForecast.forecast.prefix(days).map { dailyWeather in
                 mapDailyWeather(dailyWeather, hourlyAggregates: aggregates)
             }
         } catch is CancellationError {
@@ -105,13 +105,16 @@ final class AppleWeatherKitAPI: WeatherAPI {
     
     func fetchWeatherData(for location: CLLocation) async throws -> WeatherDataDTO {
         do {
-            let weather = try await weatherService.weather(for: location)
-            let current = mapCurrentWeather(weather.currentWeather, at: location)
-            let aggregates = hourlyAggregatesByDay(weather.hourlyForecast.forecast)
-            let forecast = weather.dailyForecast.forecast.prefix(10).map { dailyWeather in
+            let (currentWeather, hourlyForecast, dailyForecast) = try await weatherService.weather(
+                for: location,
+                including: .current, .hourly, .daily
+            )
+            let current = mapCurrentWeather(currentWeather, at: location)
+            let aggregates = hourlyAggregatesByDay(hourlyForecast.forecast)
+            let forecast = dailyForecast.forecast.prefix(10).map { dailyWeather in
                 mapDailyWeather(dailyWeather, hourlyAggregates: aggregates)
             }
-            let hourly = mapHourlyForecast(weather.hourlyForecast.forecast)
+            let hourly = mapHourlyForecast(hourlyForecast.forecast)
 
             return WeatherDataDTO(
                 temperature: current.temperature,
@@ -131,9 +134,9 @@ final class AppleWeatherKitAPI: WeatherAPI {
                 accuracy: current.accuracy,
                 forecast: forecast,
                 hourly: hourly,
-                sunrise: weather.dailyForecast.forecast.first?.sun.sunrise,
-                sunset: weather.dailyForecast.forecast.first?.sun.sunset,
-                windGust: weather.currentWeather.wind.gust?.milesPerHourValue
+                sunrise: dailyForecast.forecast.first?.sun.sunrise,
+                sunset: dailyForecast.forecast.first?.sun.sunset,
+                windGust: currentWeather.wind.gust?.milesPerHourValue
             )
         } catch is CancellationError {
             throw CancellationError()

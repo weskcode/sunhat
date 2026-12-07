@@ -78,6 +78,7 @@ final class LocationPermissionManager: NSObject, ObservableObject {
         currentLocation = nil
         manualLocation = nil
         locationError = nil
+        LocationDisplayFormatter.clearCachedNames()
     }
     
     // MARK: - Setup

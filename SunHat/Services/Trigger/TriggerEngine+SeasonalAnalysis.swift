@@ -706,51 +706,34 @@ extension TriggerEngine {
             return []
         }
          
-        var historicalData: [WeatherDataTransfer] = []
         let calendar = Calendar.current
-        let currentYear = calendar.component(.year, from: Date())
-         
-        // Search for this date in previous years
-        for yearOffset in 1...years {
-            let targetYear = currentYear - yearOffset
-            guard let targetDate = calendar.date(from: DateComponents(year: targetYear, month: month, day: day)) else {
-                continue
-            }
-             
-            // Search for weather data within 1 day of the target date
-            let startDate = calendar.date(byAdding: .day, value: -1, to: targetDate) ?? targetDate
-            let _ = calendar.date(byAdding: .day, value: 1, to: targetDate) ?? targetDate
-
-            let searchRadius: CLLocationDistance = 15000 // 15km
-            let _ = location.coordinate.latitude - (searchRadius / 111000)
-            let _ = location.coordinate.latitude + (searchRadius / 111000)
-            let _ = location.coordinate.longitude - (searchRadius / (111000 * cos(location.coordinate.latitude * .pi / 180)))
-            let _ = location.coordinate.longitude + (searchRadius / (111000 * cos(location.coordinate.latitude * .pi / 180)))
-             
-            do {
-                // Use modelActor to fetch historical data for this year
-                let yearDataTransfers = try await modelActor.fetchHistoricalWeatherData(
-                    for: location,
-                    daysBack: Int(Date().timeIntervalSince(startDate) / 86400) // Convert to days
-                )
-                 
-                // Filter by date proximity
-                let filteredData = yearDataTransfers.filter { transfer in
-                    abs(transfer.timestamp.timeIntervalSince(targetDate)) <= 86400
-                }
-                 
-                // Find the closest data point
-                if let closestData = filteredData.min(by: {
-                    abs($0.timestamp.timeIntervalSince(targetDate)) < abs($1.timestamp.timeIntervalSince(targetDate))
-                }) {
-                    historicalData.append(closestData)
-                }
-            } catch {
-                logger.warning("Failed to fetch historical data for \(targetYear): \(error)")
-            }
+        let today = Date()
+        let currentYear = calendar.component(.year, from: today)
+        let targetDates = (1...max(1, years)).compactMap { yearOffset in
+            calendar.date(from: DateComponents(year: currentYear - yearOffset, month: month, day: day))
         }
-         
-        return historicalData
+        guard let oldestTarget = targetDates.last,
+              let searchStart = calendar.date(byAdding: .day, value: -1, to: oldestTarget) else {
+            return []
+        }
+
+        // One read covers every target year; each year then picks its closest sample.
+        let storedHistory: [WeatherDataTransfer]
+        do {
+            storedHistory = try await modelActor.fetchHistoricalWeatherData(
+                for: location,
+                daysBack: Int(today.timeIntervalSince(searchStart) / 86400) + 1
+            )
+        } catch {
+            logger.warning("Failed to fetch historical data for \(month)/\(day): \(error)")
+            return []
+        }
+
+        return targetDates.compactMap { targetDate in
+            storedHistory
+                .filter { abs($0.timestamp.timeIntervalSince(targetDate)) <= 86400 }
+                .min { abs($0.timestamp.timeIntervalSince(targetDate)) < abs($1.timestamp.timeIntervalSince(targetDate)) }
+        }
     }
     
     private func calculatePercentileRange(currentTemp: Double, historicalTemps: [Double]) -> (Double, Double) {

@@ -64,6 +64,9 @@ struct DashboardView: View {
                 viewModel.configure(modelContext: modelContext)
                 cardsVisible = true
             }
+            .task {
+                await viewModel.run(modelContext: modelContext)
+            }
         }
     }
 

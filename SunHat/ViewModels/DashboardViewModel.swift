@@ -111,10 +111,14 @@ final class DashboardViewModel: ObservableObject {
     
     private let logger = Logger(subsystem: "org.wesley.sunhat", category: "DashboardViewModel")
     
-    // Periodic refresh loop. A Task instead of a Timer so deinit can cancel it
-    // from any thread (Task.cancel is nonisolated; Timer.invalidate is not).
-    private var refreshTask: Task<Void, Never>?
     private let refreshInterval: TimeInterval = 300 // 5 minutes
+    private let staleWeatherInterval: TimeInterval = 600 // 10 minutes
+    private var hasLoadedInitialWeather = false
+
+    /// Entities whose saves change what the reminder cards show.
+    nonisolated private static let reminderDisplayEntities: Set<String> = [
+        "WeatherReminder", "TriggerCondition", "LocationData", "NotificationConfig"
+    ]
 
     // MARK: - Initialization
 
@@ -130,30 +134,51 @@ final class DashboardViewModel: ObservableObject {
         loadTemperatureUnit()
     }
 
-    deinit {
-        refreshTask?.cancel()
-    }
-    
     // MARK: - Public Methods
     
+    /// Wires the model layer once. Safe to call again; later calls do nothing.
     func configure(modelContext: ModelContext) {
+        guard self.modelContext == nil else { return }
         self.modelContext = modelContext
-        self.weatherModelActor = WeatherModelActor(modelContainer: modelContext.container)
-        loadActiveReminders()
         // init() already called loadTemperatureUnit(), but modelContext was
         // still nil then, so it silently fell back to the locale default and
         // never got a second chance to read the user's actual preference.
         loadTemperatureUnit()
 
+        let container = modelContext.container
         Task {
-            await weatherService.configure(modelContainer: modelContext.container)
-            await loadInitialData()
+            weatherModelActor = await WeatherModelActor.makeOffMain(modelContainer: container)
+            loadActiveReminders()
         }
-        
-        setupRefreshTimer()
     }
-    
-    func refreshWeatherData() async {
+
+    /// Drives weather loading for as long as the dashboard is on screen. Call it
+    /// from the view's `.task`, so it stops when the view disappears. The first
+    /// run uses cached weather when fresh; later runs refresh only stale data.
+    func run(modelContext: ModelContext) async {
+        configure(modelContext: modelContext)
+        await weatherService.configureIfNeeded(modelContainer: modelContext.container)
+
+        if hasLoadedInitialWeather {
+            await refreshWeatherDataIfNeeded()
+        } else {
+            hasLoadedInitialWeather = true
+            // Show cached weather at once, then replace it if it is already stale.
+            await refreshWeatherData(forceRefresh: false)
+            await refreshWeatherDataIfNeeded()
+        }
+
+        while !Task.isCancelled {
+            do {
+                try await Task.sleep(for: .seconds(refreshInterval))
+            } catch {
+                return
+            }
+            await refreshWeatherDataIfNeeded()
+        }
+    }
+
+    func refreshWeatherData(forceRefresh: Bool = true) async {
         logger.info("Starting weather data refresh")
 
         guard modelContext != nil else {
@@ -177,12 +202,11 @@ final class DashboardViewModel: ObservableObject {
             logger.info("Fetching weather for location: \(location.coordinate.latitude, privacy: .private), \(location.coordinate.longitude, privacy: .private)")
 
             // Fetch weather data
-            let weatherData = try await weatherService.fetchCurrentWeather(for: location, forceRefresh: true)
+            let weatherData = try await weatherService.fetchCurrentWeather(for: location, forceRefresh: forceRefresh)
 
             // refreshWeatherData() is already isolated to @MainActor (inherited from the class),
             // so no MainActor.run hop is needed, these assignments are safe as-is.
             updateWeatherData(weatherData)
-            loadActiveReminders()
             lastUpdateTime = weatherData.timestamp
             connectionStatus = Date().timeIntervalSince(weatherData.timestamp) < 15 * 60 ? .connected : .disconnected
 
@@ -244,7 +268,9 @@ final class DashboardViewModel: ObservableObject {
         // Reactive updates when SwiftData model context saves.
         // SwiftData surfaces changes via NSManagedObjectContextDidSave
         // because it is backed by Core Data internally.
+        // Weather-cache saves happen on every fetch, so only reminder changes reload.
         NotificationCenter.default.publisher(for: .NSManagedObjectContextDidSave)
+            .filter(Self.affectsReminderDisplay)
             .debounce(for: .milliseconds(500), scheduler: RunLoop.main)
             .sink { [weak self] _ in
                 self?.loadActiveReminders()
@@ -252,33 +278,29 @@ final class DashboardViewModel: ObservableObject {
             .store(in: &cancellables)
     }
     
-    private func setupRefreshTimer() {
-        let interval = refreshInterval
-        refreshTask?.cancel()
-        refreshTask = Task { [weak self] in
-            while !Task.isCancelled {
-                do {
-                    try await Task.sleep(for: .seconds(interval))
-                } catch {
-                    return
-                }
-                await self?.refreshWeatherDataIfNeeded()
+    /// Whether a context save touched data the reminder cards show. A save
+    /// without change sets (or one that invalidated everything) counts as relevant.
+    nonisolated static func affectsReminderDisplay(_ notification: Notification) -> Bool {
+        guard let userInfo = notification.userInfo else { return true }
+        if userInfo[NSInvalidatedAllObjectsKey] != nil { return true }
+        let changeKeys = [NSInsertedObjectsKey, NSUpdatedObjectsKey, NSDeletedObjectsKey]
+        let changeSets = changeKeys.compactMap { userInfo[$0] as? Set<NSManagedObject> }
+        guard !changeSets.isEmpty else { return true }
+        return changeSets.contains { objects in
+            objects.contains { object in
+                reminderDisplayEntities.contains(object.objectID.entity.name ?? "")
             }
         }
     }
-    
-    private func refreshWeatherDataIfNeeded() async {
+
+    func refreshWeatherDataIfNeeded() async {
         // Retry an initial failure as well as weather older than 10 minutes.
         guard !isLoading else { return }
         if let lastUpdate = lastUpdateTime,
-           Date().timeIntervalSince(lastUpdate) <= 600 {
+           now().timeIntervalSince(lastUpdate) <= staleWeatherInterval {
             return
         }
-        
-        await refreshWeatherData()
-    }
-    
-    private func loadInitialData() async {
+
         await refreshWeatherData()
     }
     

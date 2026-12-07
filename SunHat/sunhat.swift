@@ -157,6 +157,9 @@ struct SunHatApp: App {
     init() {
         let container = sharedModelContainer
         BackgroundWeatherManager.shared.configure(modelContainer: container)
+        // BGTaskScheduler only accepts launch handlers registered before launch
+        // finishes; creating the manager here registers its handler in time.
+        _ = TriggerEngineManager.shared
 
         // Unit tests replace the App Store with a local SKTestSession; starting
         // the live Transaction.updates listener at launch would bind this
@@ -173,7 +176,7 @@ struct SunHatApp: App {
         Task {
             // Configure the weather service before any background refresh can run,
             // so BackgroundWeatherManager's refresh path never hits an unconfigured actor.
-            await WeatherService.shared.configure(modelContainer: container)
+            await WeatherService.shared.configureIfNeeded(modelContainer: container)
             await TriggerEngineManager.shared.configure(modelContainer: container)
         }
     }
@@ -199,6 +202,7 @@ struct SunHatApp: App {
                     // freshly created window, so a relaunch always came back in
                     // System appearance regardless of what was saved.
                     AppearanceMode.stored.apply()
+                    _ = await BackgroundWeatherManager.shared.requestBackgroundRefreshPermission()
                 }
                 .onChange(of: scenePhase) { _, newPhase in
                     guard !Self.isHostingUnitTests else { return }
@@ -211,6 +215,7 @@ struct SunHatApp: App {
                     // entitlement change re-triggers ad evaluation on its own.
                     if newPhase == .active {
                         Task { await StoreManager.shared.refreshEntitlement() }
+                        Task { _ = await BackgroundWeatherManager.shared.requestBackgroundRefreshPermission() }
                     }
                 }
         }
