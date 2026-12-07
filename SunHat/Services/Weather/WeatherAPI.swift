@@ -157,7 +157,8 @@ final class AppleWeatherKitAPI: WeatherAPI {
                     date: hour.date,
                     temperature: hour.temperature.fahrenheitValue,
                     precipitationChance: Int(hour.precipitationChance * 100),
-                    weatherCondition: mapWeatherKitCondition(hour.condition)
+                    weatherCondition: mapWeatherKitCondition(hour.condition),
+                    isDaylight: hour.isDaylight
                 )
             }
     }
@@ -668,6 +669,7 @@ nonisolated struct HourlyForecastDTO: Sendable {
     let temperature: Double
     let precipitationChance: Int
     let weatherCondition: WeatherCondition
+    var isDaylight: Bool = true
 }
 
 nonisolated struct ForecastDayDTO: Sendable {

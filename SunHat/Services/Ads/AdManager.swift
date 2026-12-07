@@ -205,13 +205,12 @@ final class AdManager {
         Task {
             defer { isEvaluating = false }
 
-            if decision.shouldRequestTracking, effectiveAllowsAdRequests {
-                await tracking.requestAuthorization()
-            }
-            // Re-check entitlement after the prompt: the user may have become
-            // Ad-Free while it was up.
             if decision.shouldStartSDK, effectiveAllowsAdRequests {
+                // Google's order: consent form first, then ATT, then the SDK.
                 startSDKAfterConsent()
+            } else if decision.shouldRequestTracking, effectiveAllowsAdRequests, canRequestAds() {
+                // The SDK already started in this process and consent still allows ads.
+                await tracking.requestAuthorization()
             }
         }
     }
@@ -240,10 +239,28 @@ final class AdManager {
                 logger.info("Google Mobile Ads SDK not started: consent does not allow ad requests yet")
                 return
             }
+            // Decided now, after the consent step, from live state: a value
+            // captured before the network fetch could be stale or dropped.
+            if shouldRequestTrackingNow {
+                await tracking.requestAuthorization()
+                // The user may have become Ad-Free while the prompt was up.
+                guard !isStarted, effectiveAllowsAdRequests else { return }
+            }
             startSDK()
             isStarted = true
             logger.info("Google Mobile Ads SDK started (user is not Ad-Free)")
         }
+    }
+
+    /// Only once consent allows ads, never in the first session, only while active.
+    private var shouldRequestTrackingNow: Bool {
+        canRequestAds() && AdActivationPolicy.decide(
+            allowsAdRequests: effectiveAllowsAdRequests,
+            sdkStarted: isStarted,
+            trackingStatus: tracking.statusKind,
+            appOpenCount: userDefaults.integer(forKey: Self.appOpenCountKey),
+            isSceneActive: isSceneActive
+        ).shouldRequestTracking
     }
 
     /// Presents Google's privacy-options form (consent revocation) for users

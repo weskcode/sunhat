@@ -41,3 +41,7 @@ Recorded 2026-12-07 for App Store readiness:
   data sources" link, with a text fallback.
 - Visual work beyond defect fixes needs a design audit with 2–3 named options
   first.
+- The every-fifth-open notification alert offers only "Continue" before the
+  system prompt; its "Open Settings" variant keeps "Not Now".
+- Tracking (ATT) is requested only after the consent step, and only when
+  consent allows ads.

@@ -141,6 +141,27 @@ struct WeatherViewModelDependencyTests {
         #expect(viewModel.hourlyForecast.map(\.hour) == [hourStart, nextHour])
     }
 
+    @Test("Night hours from the provider show moon symbols")
+    func hourlyForecastUsesNightSymbols() async throws {
+        let hourStart = try #require(Calendar.current.dateInterval(of: .hour, for: Date())?.start)
+        let provider = FakeWeatherProvider(weatherData: WeatherData(temperature: 72, feelsLike: 74, humidity: 55))
+        provider.hourlyToReturn = [
+            HourlyForecastDTO(date: hourStart, temperature: 50, precipitationChance: 0, weatherCondition: .clear, isDaylight: false)
+        ]
+
+        let viewModel = WeatherViewModel(
+            modelContainer: try makeModelContainer(),
+            weatherService: provider,
+            locationManager: FakeLocationManager()
+        )
+
+        try await waitUntil {
+            viewModel.hourlyForecast.count == 1
+        }
+
+        #expect(viewModel.hourlyForecast.first?.iconName == "moon.stars.fill")
+    }
+
     @Test("Hourly forecast stays empty when the provider has no hourly data")
     func hourlyForecastEmptyWithoutProviderHours() async throws {
         let provider = FakeWeatherProvider(weatherData: WeatherData(temperature: 72, feelsLike: 74, humidity: 55))

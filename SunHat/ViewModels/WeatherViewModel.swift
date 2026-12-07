@@ -281,8 +281,8 @@ final class WeatherViewModel: ObservableObject {
                 hour: hour.date,
                 temperature: convertedTemperature(hour.temperature),
                 condition: hour.weatherCondition.displayName,
-                iconName: hour.weatherCondition.iconName,
-                iconColor: hour.weatherCondition.iconColor,
+                iconName: hour.weatherCondition.iconName(isDaylight: hour.isDaylight),
+                iconColor: hour.weatherCondition.iconColor(isDaylight: hour.isDaylight),
                 precipitationProbability: hour.precipitationChance
             )
         }

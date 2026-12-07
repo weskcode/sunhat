@@ -126,17 +126,17 @@ struct MainTabView: View {
         ) { prompt in
             switch prompt {
             case let .notification(stage):
-                Button("Not Now", role: .cancel) {
-                    lifecyclePrompts.handleNotificationPromptChoice(shouldEnable: false)
-                }
                 switch stage {
                 case .requestPermission:
-                    // Neutral wording: this button leads into the system
-                    // permission dialog, it must not pre-answer it.
+                    // No way out before the system prompt (Guideline 5.1.1(iv));
+                    // "Continue" leads into it, where the user can still decline.
                     Button("Continue") {
                         lifecyclePrompts.handleNotificationPromptChoice(shouldEnable: true)
                     }
                 case .openSettings:
+                    Button("Not Now", role: .cancel) {
+                        lifecyclePrompts.handleNotificationPromptChoice(shouldEnable: false)
+                    }
                     Button("Open Settings") {
                         lifecyclePrompts.handleNotificationPromptChoice(shouldEnable: true)
                     }

@@ -18,6 +18,7 @@ import UserMessagingPlatform
 private final class StubTrackingAuthorizer: TrackingAuthorizing {
     var statusKind: TrackingStatusKind
     private(set) var requestCount = 0
+    var onRequest: (() -> Void)?
 
     init(statusKind: TrackingStatusKind) {
         self.statusKind = statusKind
@@ -25,6 +26,7 @@ private final class StubTrackingAuthorizer: TrackingAuthorizing {
 
     func requestAuthorization() async {
         requestCount += 1
+        onRequest?()
         statusKind = .denied
     }
 }
@@ -57,6 +59,7 @@ struct AdManagerGateTests {
         defaults.set(appOpenCount, forKey: "appLifecyclePrompt.appOpenCount")
 
         let tracking = StubTrackingAuthorizer(statusKind: trackingStatus)
+        tracking.onRequest = { box.events.append("tracking") }
         let manager = AdManager(
             userDefaults: defaults,
             tracking: tracking,
@@ -263,6 +266,75 @@ struct AdManagerGateTests {
         await settle { tracking.requestCount > 0 }
 
         #expect(tracking.requestCount == 1)
+    }
+
+    @Test("A later session asks for tracking after the consent step and before the SDK starts")
+    func trackingFollowsConsentAndPrecedesSDKStart() async {
+        let (manager, _, box) = makeManager(appOpenCount: 3, trackingStatus: .notDetermined)
+        StoreManager.shared.overrideEntitlementStateForTesting(.notEntitled)
+        defer { StoreManager.shared.clearEntitlementOverrideForTesting() }
+
+        manager.sceneDidChange(active: true)
+        await settle { manager.isStarted }
+
+        #expect(box.events == ["consentUpdate", "tracking", "sdkStart"])
+    }
+
+    @Test("Tracking is never requested while consent does not allow ads")
+    func noTrackingWithoutConsent() async {
+        let (manager, tracking, box) = makeManager(appOpenCount: 3, trackingStatus: .notDetermined, canRequestAds: false)
+        StoreManager.shared.overrideEntitlementStateForTesting(.notEntitled)
+        defer { StoreManager.shared.clearEntitlementOverrideForTesting() }
+
+        manager.sceneDidChange(active: true)
+        await settle { box.events.contains("consentUpdate") }
+        await settle { tracking.requestCount > 0 }
+
+        #expect(tracking.requestCount == 0)
+        #expect(!manager.isStarted)
+    }
+
+    @Test("Once the SDK has started, a later foreground asks for tracking directly")
+    func startedSDKAsksTrackingOnLaterForeground() async {
+        let (manager, _, box) = makeManager(appOpenCount: 3, trackingStatus: .notDetermined)
+        StoreManager.shared.overrideEntitlementStateForTesting(.notEntitled)
+        defer { StoreManager.shared.clearEntitlementOverrideForTesting() }
+
+        manager.evaluateActivation()
+        await settle { manager.isStarted }
+        manager.sceneDidChange(active: true)
+        await settle { box.events.contains("tracking") }
+
+        // A later consent refresh may follow; the order of these three is what matters.
+        #expect(Array(box.events.prefix(3)) == ["consentUpdate", "sdkStart", "tracking"])
+    }
+
+    @Test("Revoked consent stops a later tracking request")
+    func revokedConsentStopsTracking() async {
+        let (manager, tracking, box) = makeManager(appOpenCount: 3, trackingStatus: .notDetermined)
+        StoreManager.shared.overrideEntitlementStateForTesting(.notEntitled)
+        defer { StoreManager.shared.clearEntitlementOverrideForTesting() }
+
+        manager.evaluateActivation()
+        await settle { manager.isStarted }
+        box.canRequestAds = false
+        manager.sceneDidChange(active: true)
+        await settle { tracking.requestCount > 0 }
+
+        #expect(tracking.requestCount == 0)
+    }
+
+    @Test("A scene that becomes active during the consent fetch still gets the tracking request")
+    func trackingSurvivesOverlappingEvaluation() async {
+        let (manager, _, box) = makeManager(appOpenCount: 3, trackingStatus: .notDetermined, consentUpdateDelayMilliseconds: 100)
+        StoreManager.shared.overrideEntitlementStateForTesting(.notEntitled)
+        defer { StoreManager.shared.clearEntitlementOverrideForTesting() }
+
+        manager.evaluateActivation()
+        manager.sceneDidChange(active: true)
+        await settle { manager.isStarted }
+
+        #expect(box.events == ["consentUpdate", "tracking", "sdkStart"])
     }
 
     /// Pins Google's documented order (UMP consent fetched before the SDK
