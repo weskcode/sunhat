@@ -164,8 +164,11 @@ final class DashboardViewModel: ObservableObject {
         } else {
             hasLoadedInitialWeather = true
             // Show cached weather at once, then replace it if it is already stale.
+            // A failed first attempt is left to the loop, so launch never retries at once.
             await refreshWeatherData(forceRefresh: false)
-            await refreshWeatherDataIfNeeded()
+            if errorMessage == nil {
+                await refreshWeatherDataIfNeeded()
+            }
         }
 
         while !Task.isCancelled {
