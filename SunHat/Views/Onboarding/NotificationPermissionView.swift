@@ -13,6 +13,7 @@ struct NotificationPermissionView: View {
     @StateObject private var notificationManager = NotificationPermissionManager()
     @EnvironmentObject private var coordinator: OnboardingCoordinator
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
     @State private var isRequestingPermission = false
 
     var body: some View {
@@ -33,6 +34,12 @@ struct NotificationPermissionView: View {
         .scrollIndicators(.hidden)
         .onAppear {
             notificationManager.setupNotificationCategories()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            // The user may have changed the permission in Settings meanwhile.
+            if newPhase == .active {
+                notificationManager.checkNotificationStatus()
+            }
         }
         .sensoryFeedback(.success, trigger: notificationManager.notificationStatus) { _, newValue in
             newValue == .authorized
@@ -130,10 +137,14 @@ struct NotificationPermissionView: View {
             .tint(Color.accentColor)
             .disabled(isRequestingPermission)
 
-            Button("Not Now") {
-                coordinator.nextStep()
+            // No skip before the system prompt (App Store Guideline 5.1.1(iv));
+            // once the user has denied it, they can move on without notifications.
+            if notificationManager.notificationStatus == .denied {
+                Button("Continue Without Notifications") {
+                    coordinator.nextStep()
+                }
+                .frame(minHeight: 44)
             }
-            .frame(minHeight: 44)
         }
     }
 

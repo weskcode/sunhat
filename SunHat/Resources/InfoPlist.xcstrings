@@ -19,24 +19,6 @@
         }
       }
     },
-    "NSLocationAccuracyAuthorizationDescription": {
-      "comment": "Privacy - Location Accuracy Usage Description",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SunHat requires precise location to provide accurate weather-based reminders for your exact location."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SunHat necesita tu ubicación precisa para ofrecer recordatorios del clima exactos para tu ubicación."
-          }
-        }
-      }
-    },
     "NSLocationTemporaryUsageDescriptionDictionary.WeatherReminderAccuracy": {
       "comment": "Privacy - Location Temporary Usage Description Dictionary - WeatherReminderAccuracy purpose key",
       "extractionState": "manual",

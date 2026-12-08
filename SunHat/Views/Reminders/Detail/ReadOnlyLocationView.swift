@@ -15,7 +15,7 @@ struct ReadOnlyLocationView: View {
                 .foregroundStyle(.blue)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(location?.displayName ?? "Current Location")
+                Text(location?.displayName ?? String(localized: "Current Location", comment: "Displayed in place of an exact location when using GPS"))
                     .font(.subheadline)
                     .fontWeight(.medium)
                     .foregroundStyle(.primary)

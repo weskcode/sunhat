@@ -26,3 +26,22 @@ Recorded 2026-12-07 for the performance-audit fixes:
   stored samples keep their forecast children until a deliberate storage change.
 - Performance work must not change visuals. Verify each affected screen with
   before-and-after screenshots.
+
+Recorded 2026-12-07 for App Store readiness:
+
+- No skip before a system permission prompt in onboarding. After a denial,
+  onboarding offers "Continue Without Notifications".
+- No review gating: the system review prompt is requested directly; the
+  Settings "Rate SunHat" row opens the App Store write-review page.
+- Google Mobile Ads starts only after the UMP consent step and only when
+  consent allows ad requests; ads are limited to a general content rating.
+- `google.com` stays out of `NSPrivacyTrackingDomains` so the consent form can
+  load without tracking permission.
+- WeatherKit attribution shows the Apple Weather mark plus a visible "Other
+  data sources" link, with a text fallback.
+- Visual work beyond defect fixes needs a design audit with 2–3 named options
+  first.
+- The every-fifth-open notification alert offers only "Continue" before the
+  system prompt; its "Open Settings" variant keeps "Not Now".
+- Tracking (ATT) is requested only after the consent step, and only when
+  consent allows ads.

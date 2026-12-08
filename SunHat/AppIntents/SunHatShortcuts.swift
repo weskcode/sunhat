@@ -92,8 +92,10 @@ struct CheckTodayRemindersIntent: AppIntent {
     }
 }
 
+/// Opens notification settings. The type keeps its original name so shortcuts
+/// people already saved keep working; the title says what it actually does.
 struct PauseWeatherRemindersIntent: AppIntent {
-    static let title: LocalizedStringResource = "Pause Weather Reminders"
+    static let title: LocalizedStringResource = "Manage Notifications"
     static let description = IntentDescription("Open SunHat settings to manage weather reminder notifications.")
     static let openAppWhenRun = true
 
@@ -148,11 +150,11 @@ struct SunHatShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: PauseWeatherRemindersIntent(),
             phrases: [
-                "Pause weather reminders in \(.applicationName)",
-                "Manage notifications in \(.applicationName)"
+                "Manage notifications in \(.applicationName)",
+                "Open notification settings in \(.applicationName)"
             ],
-            shortTitle: "Manage Reminders",
-            systemImageName: "pause.circle"
+            shortTitle: "Manage Notifications",
+            systemImageName: "bell"
         )
     }
 }

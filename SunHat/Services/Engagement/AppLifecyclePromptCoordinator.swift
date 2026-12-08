@@ -22,8 +22,6 @@ enum NotificationPromptStage: Hashable {
 
 enum LifecyclePrompt: Identifiable, Equatable, Hashable {
     case notification(NotificationPromptStage)
-    case enjoyment
-    case review
 
     var id: Self { self }
 
@@ -31,10 +29,6 @@ enum LifecyclePrompt: Identifiable, Equatable, Hashable {
         switch self {
         case .notification:
             return String(localized: "Turn On Weather Reminders?", comment: "Lifecycle prompt alert title")
-        case .enjoyment:
-            return String(localized: "Enjoying SunHat?", comment: "Lifecycle prompt alert title")
-        case .review:
-            return String(localized: "Review SunHat?", comment: "Lifecycle prompt alert title")
         }
     }
 }
@@ -46,12 +40,12 @@ final class AppLifecyclePromptCoordinator: ObservableObject {
     /// structural guarantee rather than something every method has to
     /// remember to hand-enforce.
     @Published var activePrompt: LifecyclePrompt?
-    @Published var showsFeedbackForm = false
-    @Published var feedbackText = ""
 
     private let defaults: UserDefaults
     private let notificationPermissions: NotificationPermissionProviding
     private let settingsOpener: SettingsOpening
+    /// Returns whether the request reached an active scene.
+    private let requestReview: @MainActor () -> Bool
 
     private var didCountCurrentForegroundSession = false
     private var didPresentPromptThisSession = false
@@ -65,14 +59,16 @@ final class AppLifecyclePromptCoordinator: ObservableObject {
     init(
         defaults: UserDefaults = .standard,
         notificationPermissions: NotificationPermissionProviding = UserNotificationPermissionProvider(),
-        settingsOpener: SettingsOpening = ApplicationSettingsOpener()
+        settingsOpener: SettingsOpening = ApplicationSettingsOpener(),
+        requestReview: @escaping @MainActor () -> Bool = AppLifecyclePromptCoordinator.requestSystemReview
     ) {
         self.defaults = defaults
         self.notificationPermissions = notificationPermissions
         self.settingsOpener = settingsOpener
+        self.requestReview = requestReview
     }
 
-    func recordForegroundOpenIfNeeded(hasPositiveEngagementSignal: Bool) async {
+    func recordForegroundOpenIfNeeded() async {
         guard didCountCurrentForegroundSession == false else { return }
 
         didCountCurrentForegroundSession = true
@@ -86,8 +82,12 @@ final class AppLifecyclePromptCoordinator: ObservableObject {
             return
         }
 
-        if shouldPromptForReviewFlow(openCount: openCount) {
-            activePrompt = hasPositiveEngagementSignal ? .review : .enjoyment
+        // The system decides whether to show the review prompt; asking the user
+        // anything first would be review gating (App Store Guideline 5.6.1).
+        // A request made before the scene is active is dropped, so the flow
+        // only counts as done once a scene actually received it.
+        if shouldPromptForReviewFlow(openCount: openCount), requestReview() {
+            defaults.set(true, forKey: DefaultsKey.didCompleteReviewFlow)
             didPresentPromptThisSession = true
         }
     }
@@ -114,66 +114,6 @@ final class AppLifecyclePromptCoordinator: ObservableObject {
         }
     }
 
-    func handleEnjoymentResponse(isEnjoying: Bool) {
-        defaults.set(true, forKey: DefaultsKey.didCompleteReviewFlow)
-
-        if isEnjoying {
-            activePrompt = .review
-        } else {
-            activePrompt = nil
-            showsFeedbackForm = true
-        }
-    }
-
-    func handleReviewRequest() {
-        activePrompt = nil
-        defaults.set(true, forKey: DefaultsKey.didCompleteReviewFlow)
-        requestSystemReview()
-    }
-
-    func deferReviewRequest() {
-        activePrompt = nil
-        defaults.set(true, forKey: DefaultsKey.didCompleteReviewFlow)
-    }
-
-    func submitFeedback() {
-        let message = feedbackText.trimmingCharacters(in: .whitespacesAndNewlines)
-        showsFeedbackForm = false
-        feedbackText = ""
-
-        let typedMessage = message.isEmpty ? String(localized: "I have feedback about SunHat.", comment: "Default body of the feedback email when the user submits without typing anything") : message
-        let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? String(localized: "Unknown", comment: "Fallback app version when it cannot be read from the bundle")
-        let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown"
-        let body = typedMessage + String(localized: """
-
-
-        ---
-        App Version: \(appVersion)
-        Build: \(buildNumber)
-        Device: \(UIDevice.current.model)
-        iOS Version: \(UIDevice.current.systemVersion)
-        """, comment: "Diagnostic info appended after the user's own feedback message")
-        let subject = String(localized: "SunHat Feedback", comment: "Pre-filled subject line of the feedback email the app composes; 'SunHat' is the app name")
-
-        guard let url = AppSupportLinks.mailURL(
-            to: AppSupportLinks.feedbackEmail,
-            subject: subject,
-            body: body
-        ) else {
-            return
-        }
-
-        Task {
-            _ = await settingsOpener.open(url)
-        }
-    }
-
-    func dismissFeedback() {
-        showsFeedbackForm = false
-        feedbackText = ""
-        defaults.set(true, forKey: DefaultsKey.didCompleteReviewFlow)
-    }
-
     private func notificationPromptStage(openCount: Int) async -> NotificationPromptStage? {
         guard didPresentPromptThisSession == false else { return nil }
         guard openCount > 0, openCount.isMultiple(of: 5) else { return nil }
@@ -193,7 +133,7 @@ final class AppLifecyclePromptCoordinator: ObservableObject {
     private func shouldPromptForReviewFlow(openCount: Int) -> Bool {
         guard didPresentPromptThisSession == false else { return false }
         guard defaults.bool(forKey: DefaultsKey.didCompleteReviewFlow) == false else { return false }
-        return openCount == 7
+        return openCount >= 7
     }
 
     private func openSystemSettings() async {
@@ -201,9 +141,9 @@ final class AppLifecyclePromptCoordinator: ObservableObject {
         _ = await settingsOpener.open(url)
     }
 
-    private func requestSystemReview() {
+    static func requestSystemReview() -> Bool {
         guard let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene else {
-            return
+            return false
         }
 
         if #available(iOS 18.0, *) {
@@ -211,5 +151,6 @@ final class AppLifecyclePromptCoordinator: ObservableObject {
         } else {
             SKStoreReviewController.requestReview()
         }
+        return true
     }
 }

@@ -127,6 +127,17 @@ struct DetailedReminderView: View {
                 }
             }
         }
+        .alert(
+            "Couldn't Complete Request",
+            isPresented: Binding(
+                get: { viewModel.errorMessage != nil },
+                set: { if !$0 { viewModel.errorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(viewModel.errorMessage ?? "")
+        }
         .confirmationDialog("Delete Reminder", isPresented: $showingDeleteConfirmation) {
             deleteConfirmationDialogButtons()
         } message: {
@@ -204,13 +215,29 @@ struct DetailedReminderView: View {
                 }
                 .padding(.vertical, 30)
                 .padding(.horizontal, 20)
+            } else if let unavailableMessage = viewModel.weatherUnavailableMessage {
+                VStack(spacing: 12) {
+                    Image(systemName: "cloud.fill")
+                        .font(.largeTitle)
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+
+                    Text(unavailableMessage)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.vertical, 40)
+                .padding(.horizontal, 20)
+                .accessibilityElement(children: .combine)
             } else {
                 // Loading state
                 VStack(spacing: 16) {
                     ProgressView()
                         .scaleEffect(1.5)
                     
-                    Text("Loading current weather...")
+                    Text("Loading current weather…")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -271,12 +298,20 @@ struct DetailedReminderView: View {
             
             if let prediction = viewModel.livePrediction {
                 LivePredictionCard(prediction: prediction)
+            } else if viewModel.isPredictionUnavailable {
+                Text("Prediction unavailable right now.", comment: "Shown in the Live Prediction card when no prediction can be calculated")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 60)
+                    .background(Color(.secondarySystemBackground))
+                    .clipShape(.rect(cornerRadius: 12))
             } else {
                 VStack(spacing: 8) {
                     ProgressView()
                         .scaleEffect(0.8)
                     
-                    Text("Calculating prediction...")
+                    Text("Calculating prediction…")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -330,7 +365,8 @@ struct DetailedReminderView: View {
                 )
             } else {
                 ReadOnlyNotificationSettingsView(
-                    config: reminder.notificationConfig
+                    config: reminder.notificationConfig,
+                    reminderTitle: reminder.displayTitle
                 )
             }
         }

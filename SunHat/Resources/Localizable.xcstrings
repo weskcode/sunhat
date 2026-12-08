@@ -499,10 +499,40 @@
     },
     "%lld hours" : {
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hour"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hours"
+                }
+              }
+            }
+          }
+        },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld horas"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hora"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld horas"
+                }
+              }
+            }
           }
         }
       }
@@ -816,16 +846,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "100°F"
-          }
-        }
-      }
-    },
-    "A quick answer helps us decide whether to ask for a review or collect feedback." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Una respuesta rápida nos ayuda a decidir si pedirte una reseña o recopilar tus comentarios."
           }
         }
       }
@@ -1623,16 +1643,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Los datos meteorológicos en caché han caducado"
-          }
-        }
-      }
-    },
-    "Calculating prediction..." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Calculando predicción..."
           }
         }
       }
@@ -2523,17 +2533,6 @@
         }
       }
     },
-    "Current temperature is above SunHat's 95°F advisory threshold." : {
-      "comment" : "In-app weather advisory description",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La temperatura actual supera el umbral de aviso de SunHat de 95 °F."
-          }
-        }
-      }
-    },
     "Current temperature is outside typical range for this date (percentile: %@-%@%%)" : {
       "comment" : "Notification body: current temperature is outside the typical historical percentile range",
       "localizations" : {
@@ -3075,17 +3074,6 @@
         }
       }
     },
-    "Enjoying SunHat?" : {
-      "comment" : "Lifecycle prompt alert title",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Te está gustando SunHat?"
-          }
-        }
-      }
-    },
     "Enter a city name, address, or point of interest to add it to your saved locations" : {
       "localizations" : {
         "es" : {
@@ -3586,16 +3574,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Favorito"
-          }
-        }
-      }
-    },
-    "Feedback" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comentarios"
           }
         }
       }
@@ -4572,17 +4550,6 @@
         }
       }
     },
-    "I have feedback about SunHat." : {
-      "comment" : "Default body of the feedback email when the user submits without typing anything",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tengo comentarios sobre SunHat."
-          }
-        }
-      }
-    },
     "iCloud is not available" : {
       "comment" : "Data & Privacy error",
       "localizations" : {
@@ -5041,16 +5008,6 @@
         }
       }
     },
-    "Loading current weather..." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cargando clima actual..."
-          }
-        }
-      }
-    },
     "Loading data summary" : {
       "localizations" : {
         "es" : {
@@ -5424,16 +5381,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Asegúrate de que las notificaciones estén activadas en Ajustes, de que tu recordatorio esté activo y de que las condiciones del clima coincidan con tu configuración. Comprueba también que no estés en horas de silencio y que no hayas alcanzado tu límite diario de notificaciones."
-          }
-        }
-      }
-    },
-    "Manage Reminders" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Administrar recordatorios"
           }
         }
       }
@@ -6204,16 +6151,6 @@
         }
       }
     },
-    "Not Really" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En realidad no"
-          }
-        }
-      }
-    },
     "Not selected" : {
       "comment" : "Accessibility value for a toggled filter chip\nAccessibility value for the current-location card when not chosen",
       "localizations" : {
@@ -6698,16 +6635,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pausar este recordatorio"
-          }
-        }
-      }
-    },
-    "Pause Weather Reminders" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pausar recordatorios del clima"
           }
         }
       }
@@ -7812,37 +7739,6 @@
         }
       }
     },
-    "Review SunHat" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Calificar SunHat"
-          }
-        }
-      }
-    },
-    "Review SunHat?" : {
-      "comment" : "Lifecycle prompt alert title",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Calificar SunHat?"
-          }
-        }
-      }
-    },
-    "Reviews help more people discover weather-triggered reminders." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las reseñas ayudan a más personas a descubrir los recordatorios activados por el clima."
-          }
-        }
-      }
-    },
     "Rhythmic pulse pattern" : {
       "comment" : "Description of heartbeat vibration pattern option",
       "localizations" : {
@@ -8239,16 +8135,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seleccionado"
-          }
-        }
-      }
-    },
-    "Send" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enviar"
           }
         }
       }
@@ -9114,16 +9000,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Soleado"
-          }
-        }
-      }
-    },
-    "Sunrise and sunset times" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Horarios de amanecer y atardecer"
           }
         }
       }
@@ -11129,16 +11005,6 @@
         }
       }
     },
-    "What could make SunHat better?" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Qué podría mejorar SunHat?"
-          }
-        }
-      }
-    },
     "What's the difference between temperature and 'feels like'?" : {
       "comment" : "FAQ question",
       "localizations" : {
@@ -11539,16 +11405,6 @@
         }
       }
     },
-    "Your feedback opens in Mail so you can review it before sending." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tus comentarios se abren en Mail para que puedas revisarlos antes de enviarlos."
-          }
-        }
-      }
-    },
     "Your Information" : {
       "localizations" : {
         "es" : {
@@ -11647,6 +11503,179 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "SunHat no pudo cargar tus datos y está en modo de recuperación temporal. La creación y edición de recordatorios están desactivadas hasta que esto se solucione. Reinicia SunHat para intentarlo de nuevo, o escribe a weskcode@duck.com para obtener ayuda."
+          }
+        }
+      }
+    },
+    "Couldn't open the App Store. Search for SunHat in the App Store to leave a review." : {
+      "comment" : "Error shown when the App Store review page can't be opened",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo abrir la App Store. Busca SunHat en la App Store para dejar una reseña."
+          }
+        }
+      }
+    },
+    "Manage Notifications" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Administrar notificaciones"
+          }
+        }
+      }
+    },
+    "Other data sources" : {
+      "comment" : "Link to Apple Weather's legal attribution page, shown under the Apple Weather mark",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otras fuentes de datos"
+          }
+        }
+      }
+    },
+    "Apple Weather" : {
+      "comment" : "Accessibility label for the text form of the Apple Weather mark; a brand name",
+      "shouldTranslate" : false
+    },
+    "Prediction unavailable right now." : {
+      "comment" : "Shown in the Live Prediction card when no prediction can be calculated",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La predicción no está disponible ahora mismo."
+          }
+        }
+      }
+    },
+    "Weather couldn't be loaded. SunHat will try again shortly." : {
+      "comment" : "Shown on the reminder detail screen when current weather fails to load",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo cargar el clima. SunHat lo intentará de nuevo en breve."
+          }
+        }
+      }
+    },
+    "Loading current weather…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargando clima actual…"
+          }
+        }
+      }
+    },
+    "Calculating prediction…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calculando predicción…"
+          }
+        }
+      }
+    },
+    "Pull down to refresh once weather access is available." : {
+      "comment" : "Home weather card hint when weather is unavailable",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desliza hacia abajo para actualizar cuando el clima esté disponible."
+          }
+        }
+      }
+    },
+    "Please try again." : {
+      "comment" : "Fallback message when deleting a reminder fails",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Medium" : {
+      "comment" : "Likelihood that a reminder's weather condition will be met",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Media"
+          }
+        }
+      }
+    },
+    "Very High" : {
+      "comment" : "Likelihood that a reminder's weather condition will be met",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muy alta"
+          }
+        }
+      }
+    },
+    "Notification Settings" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustes de notificaciones"
+          }
+        }
+      }
+    },
+    "Customize notification behavior" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personaliza cómo funcionan las notificaciones"
+          }
+        }
+      }
+    },
+    "How you'll be notified" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cómo recibirás los avisos"
+          }
+        }
+      }
+    },
+    "Unavailable" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No disponible"
+          }
+        }
+      }
+    },
+    "Current temperature is above SunHat's %@%@ advisory threshold." : {
+      "comment" : "In-app weather advisory description; the placeholder is the threshold with its unit, e.g. 95°F or 35°C",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La temperatura actual supera el umbral de aviso de SunHat de %1$@ %2$@."
           }
         }
       }
