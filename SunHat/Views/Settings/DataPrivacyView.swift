@@ -177,10 +177,10 @@ struct DataPrivacyView: View {
     }
 
     private func privacyRightRow(
-        title: String,
-        description: String,
+        title: LocalizedStringKey,
+        description: LocalizedStringKey,
         regulation: String,
-        action: String,
+        action: LocalizedStringKey,
         perform: @escaping () -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -191,7 +191,7 @@ struct DataPrivacyView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
-            Text(regulation)
+            Text(verbatim: regulation)
                 .font(.caption)
                 .foregroundStyle(.tertiary)
 

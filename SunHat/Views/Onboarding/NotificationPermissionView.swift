@@ -32,9 +32,6 @@ struct NotificationPermissionView: View {
         }
         .background(Color(.systemBackground))
         .scrollIndicators(.hidden)
-        .onAppear {
-            notificationManager.setupNotificationCategories()
-        }
         .onChange(of: scenePhase) { _, newPhase in
             // The user may have changed the permission in Settings meanwhile.
             if newPhase == .active {
@@ -193,10 +190,8 @@ final class NotificationPermissionManager: NSObject, ObservableObject {
         checkNotificationStatus()
     }
 
-    func setupNotificationCategories() {
-        SunHatNotificationCategoryRegistry.register(center: notificationCenter)
-    }
-
+    // Categories are registered at launch. Registering them again just before
+    // requestAuthorization kept the system prompt from appearing on iOS 27.
     func requestNotificationPermission(completion: @escaping (Bool) -> Void) {
         Task {
             do {

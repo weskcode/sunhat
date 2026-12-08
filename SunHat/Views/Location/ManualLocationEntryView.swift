@@ -264,7 +264,7 @@ struct ManualLocationEntryView: View {
         }
     }
     
-    private func searchTip(text: String) -> some View {
+    private func searchTip(text: LocalizedStringKey) -> some View {
         HStack(spacing: 6) {
             Circle()
                 .fill(Color.orange.opacity(0.6))
@@ -286,7 +286,7 @@ struct ManualLocationEntryView: View {
                 .scaleEffect(1.2)
                 .progressViewStyle(CircularProgressViewStyle(tint: .blue))
             
-            Text("Searching for cities...")
+            Text("Searching for cities…")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }

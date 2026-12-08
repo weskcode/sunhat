@@ -387,7 +387,7 @@ do {
         // Fetch all active reminders
         let descriptor = FetchDescriptor<WeatherReminder>(
             predicate: #Predicate { reminder in
-                reminder.isActive && !reminder.isCompleted
+                reminder.isActive && !reminder.isCompleted && !reminder.isPaused
             },
             sortBy: [SortDescriptor(\.createdDate, order: .reverse)]
         )

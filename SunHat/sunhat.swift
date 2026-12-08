@@ -39,7 +39,8 @@ final class SunHatAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificati
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        completionHandler([.banner, .sound, .badge])
+        // No badge while the app is open: the user is already looking at it.
+        completionHandler([.banner, .sound])
     }
 }
 
@@ -95,6 +96,11 @@ struct SunHatApp: App {
     /// behave like production.
     private static var isHostingUnitTests: Bool {
         NSClassFromString("XCTestCase") != nil
+    }
+
+    /// Trigger notifications set a badge; opening the app means the user has seen them.
+    private static func clearAppBadge() {
+        Task { try? await UNUserNotificationCenter.current().setBadgeCount(0) }
     }
 
     private static func prepareSharedStoreDirectory() {
@@ -202,6 +208,7 @@ struct SunHatApp: App {
                     // freshly created window, so a relaunch always came back in
                     // System appearance regardless of what was saved.
                     AppearanceMode.stored.apply()
+                    Self.clearAppBadge()
                     _ = await BackgroundWeatherManager.shared.requestBackgroundRefreshPermission()
                 }
                 .onChange(of: scenePhase) { _, newPhase in
@@ -214,6 +221,7 @@ struct SunHatApp: App {
                     // re-derive entitlement on each return to foreground; the
                     // entitlement change re-triggers ad evaluation on its own.
                     if newPhase == .active {
+                        Self.clearAppBadge()
                         Task { await StoreManager.shared.refreshEntitlement() }
                         Task { _ = await BackgroundWeatherManager.shared.requestBackgroundRefreshPermission() }
                     }

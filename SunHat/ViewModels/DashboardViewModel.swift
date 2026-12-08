@@ -25,7 +25,7 @@ final class DashboardViewModel: ObservableObject {
     @Published var windSpeed: Double = 0.0
     @Published var visibility: Double = 0.0
     @Published var uvIndex: Double = 0.0
-    @Published var weatherDescription: String = String(localized: "Loading...", comment: "Placeholder shown before weather data has loaded")
+    @Published var weatherDescription: String = String(localized: "Loading…", comment: "Placeholder shown before weather data has loaded")
     @Published var weatherIconName: String = "cloud.fill"
     @Published var weatherIconColor: Color = .gray
     @Published var weatherCondition: WeatherCondition = .unknown
@@ -150,6 +150,17 @@ final class DashboardViewModel: ObservableObject {
             weatherModelActor = await WeatherModelActor.makeOffMain(modelContainer: container)
             loadActiveReminders()
         }
+    }
+
+    /// Re-reads the unit from Settings and re-converts weather already on screen,
+    /// so a change made on the Settings tab shows when Home appears again.
+    func refreshTemperatureUnit() {
+        let previousUnit = temperatureUnit
+        loadTemperatureUnit()
+        guard temperatureUnit != previousUnit, let weather = currentWeatherData else { return }
+        currentTemperature = convertTemperature(weather.temperature)
+        feelsLikeTemperature = convertTemperature(weather.apparentTemperature)
+        updateHighLowTemperatures()
     }
 
     /// Drives weather loading for as long as the dashboard is on screen. Call it
@@ -344,13 +355,18 @@ final class DashboardViewModel: ObservableObject {
             ? weatherData.weatherCondition.displayName
             : weatherData.weatherDescription
         
-        updateWeatherIcon(for: weatherData.weatherCondition)
+        updateWeatherIcon(for: weatherData.weatherCondition, isDaylight: weatherData.isDaylight(at: now()))
         loadForecastData(from: weatherData)
         updateHighLowTemperatures()
     }
     
-    private func updateWeatherIcon(for condition: WeatherCondition) {
+    private func updateWeatherIcon(for condition: WeatherCondition, isDaylight: Bool) {
         weatherCondition = condition
+        if !isDaylight, condition == .clear || condition == .partlyCloudy {
+            weatherIconName = condition.iconName(isDaylight: false)
+            weatherIconColor = condition.iconColor(isDaylight: false)
+            return
+        }
         let (iconName, color) = weatherIconConfig(for: condition)
         weatherIconName = iconName
         weatherIconColor = color

@@ -17,7 +17,7 @@ final class WeatherViewModel: ObservableObject {
     // MARK: - Published Properties
     @Published var isLoading = false
     @Published var lastUpdateTime: Date?
-    @Published var locationName: String = String(localized: "Loading location...", comment: "Placeholder shown before the user's location is resolved")
+    @Published var locationName: String = String(localized: "Loading location…", comment: "Placeholder shown before the user's location is resolved")
 
     @Published var currentTemperature: Double = 0
     @Published var feelsLikeTemperature: Double = 0
@@ -141,6 +141,15 @@ final class WeatherViewModel: ObservableObject {
         await loadAllData(forceRefresh: true)
     }
 
+    /// Loaded values are stored already converted, so reload them from cache
+    /// when the unit changed on the Settings tab since the last load.
+    func reloadIfTemperatureUnitChanged() async {
+        let previousUnit = temperatureUnit
+        loadTemperatureUnit()
+        guard hasWeatherData, temperatureUnit != previousUnit else { return }
+        await loadAllData(forceRefresh: false)
+    }
+
     func updateSelectedLocation(_ location: ReminderLocation) async {
         selectedLocation = location
         hasWeatherData = false
@@ -213,8 +222,9 @@ final class WeatherViewModel: ObservableObject {
         weatherDescription = data.weatherDescription.isEmpty
             ? data.weatherCondition.displayName
             : data.weatherDescription
-        weatherIconName = data.weatherCondition.iconName
-        weatherIconColor = data.weatherCondition.iconColor
+        let isDaylight = data.isDaylight()
+        weatherIconName = data.weatherCondition.iconName(isDaylight: isDaylight)
+        weatherIconColor = data.weatherCondition.iconColor(isDaylight: isDaylight)
         humidity = data.humidity
         windSpeed = data.windSpeed
         windDirection = data.windDirectionCardinal

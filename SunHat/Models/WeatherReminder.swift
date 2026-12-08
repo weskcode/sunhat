@@ -302,6 +302,7 @@ final class WeatherReminder {
 
     func resume() {
         isPaused = false
+        isCompleted = false
         snoozedUntil = nil
         lastModified = Date()
         addHistoryEntry(.resumed, details: String(localized: "Reminder resumed", comment: "Reminder history timeline entry"))

@@ -113,24 +113,14 @@ final class OnboardingCoordinator: ObservableObject {
             return
         }
         
-        withAnimation(.easeInOut(duration: 0.4)) {
-            currentStep = OnboardingStep.allCases[currentIndex + 1]
-        }
-        
+        // Not animated: a system permission alert resigns the scene shortly
+        // after its callback advances the step, and a step transition
+        // animation could then stall, leaving the previous step on screen.
+        currentStep = OnboardingStep.allCases[currentIndex + 1]
+
         // Haptic feedback for progression
         let impactFeedback = UIImpactFeedbackGenerator(style: .light)
         impactFeedback.impactOccurred()
-    }
-    
-    func previousStep() {
-        guard let currentIndex = OnboardingStep.allCases.firstIndex(of: currentStep),
-              currentIndex > 0 else {
-            return
-        }
-        
-        withAnimation(.easeInOut(duration: 0.4)) {
-            currentStep = OnboardingStep.allCases[currentIndex - 1]
-        }
     }
     
     func resetOnboarding() {
@@ -162,29 +152,17 @@ final class OnboardingCoordinator: ObservableObject {
 
 struct OnboardingContainerView: View {
     @EnvironmentObject private var coordinator: OnboardingCoordinator
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        onboardingFlow
-            .animation(.easeInOut(duration: reduceMotion ? 0.2 : 0.4), value: coordinator.currentStep)
-    }
-
-    private var onboardingFlow: some View {
-        Group {
-            switch coordinator.currentStep {
-            case .welcome:
-                WelcomeView()
-                    .transition(reduceMotion ? .opacity : .move(edge: .leading))
-            case .location:
-                LocationPermissionView()
-                    .transition(reduceMotion ? .opacity : .weatherSlide)
-            case .permissions:
-                NotificationPermissionView()
-                    .transition(reduceMotion ? .opacity : .weatherSlide)
-            case .preferences:
-                UserPreferencesOnboardingView()
-                    .transition(reduceMotion ? .opacity : .weatherSlide)
-            }
+        switch coordinator.currentStep {
+        case .welcome:
+            WelcomeView()
+        case .location:
+            LocationPermissionView()
+        case .permissions:
+            NotificationPermissionView()
+        case .preferences:
+            UserPreferencesOnboardingView()
         }
     }
 }
