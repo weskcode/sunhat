@@ -111,9 +111,9 @@ struct AboutView: View {
         .multilineTextAlignment(.center)
     }
 
-    private func acknowledgmentRow(service: String, description: String) -> some View {
+    private func acknowledgmentRow(service: String, description: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(service)
+            Text(verbatim: service)
                 .font(.subheadline)
                 .fontWeight(.medium)
 

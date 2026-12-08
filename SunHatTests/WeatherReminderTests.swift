@@ -283,6 +283,17 @@ struct WeatherReminderTests {
         #expect(reminder.snoozedUntil == nil)
     }
 
+    @Test("Resuming a reminder marked done from a notification makes it eligible again")
+    func resumeReactivatesCompletedReminder() {
+        let reminder = WeatherReminder(title: "Test")
+        reminder.complete()
+        #expect(reminder.canTrigger == false)
+
+        reminder.resume()
+        #expect(reminder.isCompleted == false)
+        #expect(reminder.canTrigger == true)
+    }
+
     @Test("Lifecycle actions append matching history entries")
     func lifecycleAppendsHistory() {
         let reminder = WeatherReminder(title: "Test")

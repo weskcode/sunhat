@@ -73,7 +73,7 @@ struct WeatherView: View {
 
                             weatherAttributionFooter
                         } else if viewModel.isLoading {
-                            ProgressView(String(localized: "Loading weather...", comment: "Progress label while the weather tab loads"))
+                            ProgressView(String(localized: "Loading weather…", comment: "Progress label while the weather tab loads"))
                                 .frame(maxWidth: .infinity)
                                 .padding(.top, 120)
                         } else {
@@ -104,6 +104,7 @@ struct WeatherView: View {
             }
             .task {
                 viewModel.configure(modelContainer: modelContext.container)
+                await viewModel.reloadIfTemperatureUnitChanged()
             }
             .onChange(of: selectedLocation.id) {
                 Task {

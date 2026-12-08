@@ -159,6 +159,45 @@ struct TriggerEngineManagerTests {
         #expect(refreshedPreferences?.dailyNotificationCount == 1)
     }
 
+    @Test("A reminder inside its cooldown is not notified again after a relaunch")
+    func cooldownSurvivesFreshManager() async throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let condition = TriggerCondition()
+        // Delivery windows off, so only the cooldown can stop this at any hour.
+        let config = NotificationConfig(title: "", message: "")
+        config.avoidNighttime = false
+        config.avoidEarlyMorning = false
+        let reminder = WeatherReminder(
+            title: "Water plants",
+            triggerCondition: condition,
+            notificationSettings: config
+        )
+        reminder.lastTriggered = Date().addingTimeInterval(-3600)
+        reminder.triggerCount = 1
+        context.insert(reminder)
+        try context.save()
+
+        let sender = RecordingTriggerNotificationSender()
+        let manager = TriggerEngineManager(
+            modelContainer: container,
+            registerBackgroundTask: false,
+            notificationManager: sender
+        )
+        let result = TriggerEvaluationResult(
+            reminderId: reminder.id,
+            conditionData: ModelDataConverter.convertTriggerCondition(condition),
+            triggered: true,
+            triggerReason: "Condition met"
+        )
+
+        await manager.processEvaluationResults([result])
+
+        #expect(await sender.deliveryCount == 0)
+        #expect(manager.triggeredReminders.isEmpty)
+        #expect(try Self.fetchReminder(id: reminder.id, in: container)?.triggerCount == 1)
+    }
+
     @Test("A failed delivery remains eligible for a later retry")
     func failedDeliveryCanRetry() async throws {
         let container = try makeContainer()

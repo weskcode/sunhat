@@ -24,12 +24,3 @@ enum SunHatMotion {
         reduceMotion ? .opacity : .scale(scale: 0.96).combined(with: .opacity)
     }
 }
-
-extension AnyTransition {
-    static var weatherSlide: AnyTransition {
-        .asymmetric(
-            insertion: .move(edge: .trailing).combined(with: .opacity),
-            removal: .move(edge: .leading).combined(with: .opacity)
-        )
-    }
-}

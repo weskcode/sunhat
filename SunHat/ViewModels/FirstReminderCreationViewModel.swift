@@ -225,10 +225,11 @@ final class FirstReminderCreationViewModel: ObservableObject {
         currentTemperatureText = formattedTemperature(data.temperature)
         feelsLikeText = formattedTemperature(data.feelsLike)
         currentConditionText = data.weatherDescription.isEmpty
-            ? data.weatherCondition.rawValue.capitalized
+            ? data.weatherCondition.displayName
             : data.weatherDescription
-        currentConditionIcon = data.weatherCondition.iconName
-        currentConditionColor = data.weatherCondition.iconColor
+        let isDaylight = data.isDaylight()
+        currentConditionIcon = data.weatherCondition.iconName(isDaylight: isDaylight)
+        currentConditionColor = data.weatherCondition.iconColor(isDaylight: isDaylight)
         hasCurrentWeather = true
     }
 

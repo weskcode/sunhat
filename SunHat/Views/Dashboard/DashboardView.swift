@@ -62,6 +62,7 @@ struct DashboardView: View {
             .navigationBarTitleDisplayMode(.large)
             .onAppear {
                 viewModel.configure(modelContext: modelContext)
+                viewModel.refreshTemperatureUnit()
                 cardsVisible = true
             }
             .task {

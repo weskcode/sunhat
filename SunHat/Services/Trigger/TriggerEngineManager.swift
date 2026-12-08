@@ -250,9 +250,17 @@ final class TriggerEngineManager: ObservableObject {
         if let modelContainer {
             let context = ModelContext(modelContainer)
             let reminderId = result.reminderId
-            let config = (try? context.fetch(
+            let reminder = try? context.fetch(
                 FetchDescriptor<WeatherReminder>(predicate: #Predicate { $0.id == reminderId })
-            ).first)?.notificationConfig
+            ).first
+
+            // triggeredReminders is in-memory only, so after a relaunch or a
+            // brief dip below the threshold the persisted cooldown is the guard.
+            if let reminder, !reminder.canTrigger {
+                logger.info("Suppressed notification for \(result.reminderId), reminder is cooling down or inactive")
+                return false
+            }
+            let config = reminder?.notificationConfig
 
             if let preferences = try? context.fetch(FetchDescriptor<UserPreferences>()).first,
                !preferences.allowsNotificationDelivery(respectingQuietHours: config?.respectsQuietHours ?? true) {
@@ -403,10 +411,11 @@ actor TriggerNotificationManager: TriggerNotificationSending {
             throw WeatherError.serviceUnavailable(provider: .appleWeatherKit)
         }
         
-        // Prefer the reminder's own notification settings; fall back to the
-        // trigger reason so the user always learns why this fired.
+        // Prefer the reminder's own notification settings. The fallback body
+        // is unit-free because triggerReason carries raw Fahrenheit values;
+        // the weather summary below states the reading in the user's unit.
         var title = String(localized: "Weather Condition Met", comment: "Default weather reminder notification title")
-        var body = result.triggerReason
+        var body = String(localized: "Your weather condition has been met!", comment: "Default notification body")
         var includeWeatherSummary = true
         var temperatureUnit = TemperatureUnit.fahrenheit
         var enableBadge = true
@@ -424,10 +433,7 @@ actor TriggerNotificationManager: TriggerNotificationSending {
                     } else if !reminder.displayTitle.isEmpty {
                         title = reminder.displayTitle
                     }
-                    // The placeholder message from NotificationConfig's default
-                    // init carries no information; keep the trigger reason then.
-                    let defaultMessage = String(localized: "Your weather condition has been met!", comment: "Default notification body")
-                    if !config.message.isEmpty && config.message != defaultMessage {
+                    if !config.message.isEmpty {
                         body = config.message
                     }
                     includeWeatherSummary = config.includeWeatherSummary
@@ -457,7 +463,7 @@ actor TriggerNotificationManager: TriggerNotificationSending {
             case .celsius:
                 temperatureText = "\(Int(((weatherData.temperature - 32) * 5 / 9).rounded()))°C"
             }
-            let weatherContext = String(localized: "Now: \(temperatureText) • \(weatherData.weatherDescription.capitalized)", comment: "Weather summary line appended to a reminder notification, e.g. 'Now: 72°F • Sunny'")
+            let weatherContext = String(localized: "Now: \(temperatureText) • \(weatherData.weatherCondition.displayName)", comment: "Weather summary line appended to a reminder notification, e.g. 'Now: 72°F • Sunny'")
             content.body += "\n\n\(weatherContext)"
         }
         

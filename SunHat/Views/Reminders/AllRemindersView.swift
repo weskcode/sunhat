@@ -26,6 +26,7 @@ struct AllRemindersView: View {
     @State private var selectedFilter: ReminderFilter = .all
     @State private var deletionErrorMessage: String?
     @State private var showingCreateSheet = false
+    @State private var reminderPendingDeletion: WeatherReminder?
 
     enum ReminderFilter: String, CaseIterable {
         case all = "All"
@@ -119,6 +120,20 @@ struct AllRemindersView: View {
                 }
             })
         }
+        .confirmationDialog(
+            "Delete Reminder",
+            isPresented: Binding(
+                get: { reminderPendingDeletion != nil },
+                set: { if !$0 { reminderPendingDeletion = nil } }
+            ),
+            presenting: reminderPendingDeletion
+        ) { reminder in
+            Button("Delete", role: .destructive) {
+                Task { await deleteReminder(reminder) }
+            }
+        } message: { _ in
+            Text("This action cannot be undone. The reminder and all its history will be permanently deleted.")
+        }
         .alert(
             "Couldn't Delete Task",
             isPresented: Binding(
@@ -170,7 +185,7 @@ struct AllRemindersView: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
 
-            TextField("Search tasks...", text: $searchText)
+            TextField("Search tasks…", text: $searchText)
                 .textFieldStyle(.plain)
                 .accessibilityLabel("Search tasks")
 
@@ -221,24 +236,28 @@ struct AllRemindersView: View {
                 noResultsView
                     .padding(.top, 60)
             } else {
-                reminderSection(title: "Results", reminders: filteredReminders)
+                reminderSection(
+                    title: String(localized: "Results", comment: "Reminder list section heading for search or filter results"),
+                    systemImage: "magnifyingglass",
+                    reminders: filteredReminders
+                )
             }
         } else {
             VStack(alignment: .leading, spacing: 20) {
                 if !activeReminders.isEmpty {
-                    reminderSection(title: "Active", reminders: activeReminders)
+                    reminderSection(title: ReminderFilter.active.displayName, systemImage: "dot.radiowaves.left.and.right", reminders: activeReminders)
                 }
 
                 if !inactiveReminders.isEmpty {
-                    reminderSection(title: "Inactive", reminders: inactiveReminders)
+                    reminderSection(title: ReminderFilter.inactive.displayName, systemImage: "pause.circle", reminders: inactiveReminders)
                 }
             }
         }
     }
 
-    private func reminderSection(title: String, reminders: [WeatherReminder]) -> some View {
+    private func reminderSection(title: String, systemImage: String, reminders: [WeatherReminder]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(title, systemImage: title == "Active" ? "dot.radiowaves.left.and.right" : "pause.circle")
+            Label(title, systemImage: systemImage)
                 .font(AppFontStyle.headline.font)
                 .foregroundStyle(.primary)
 
@@ -247,7 +266,7 @@ struct AllRemindersView: View {
                     ReminderGlassCard(reminder: reminder, temperatureUnit: temperatureUnit)
                         .contextMenu {
                             Button(role: .destructive) {
-                                Task { await deleteReminder(reminder) }
+                                reminderPendingDeletion = reminder
                             } label: {
                                 Label("Delete", systemImage: "trash")
                             }

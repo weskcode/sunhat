@@ -189,7 +189,7 @@ struct DetailedReminderView: View {
                     // Weather icon and temperature
                     HStack(spacing: 20) {
                         // Weather icon
-                        Image(systemName: currentWeather.weatherCondition.icon)
+                        Image(systemName: currentWeather.weatherCondition.iconName(isDaylight: currentWeather.isDaylight()))
                             .font(.title2)
                             .foregroundStyle(.primary)
                         
@@ -420,7 +420,7 @@ struct DetailedReminderView: View {
     
     private var moreOptionsMenu: some View {
         Group {
-            if reminder.isActive {
+            if reminder.isActive && !reminder.isPaused && !reminder.isCompleted {
                 Button(action: {
                     viewModel.pauseReminder()
                 }) {

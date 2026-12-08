@@ -120,7 +120,7 @@ struct PrivacyContactView: View {
     private var inquiryFormSection: some View {
         Section {
             TextField(
-                "Describe your inquiry...",
+                "Describe your inquiry…",
                 text: $inquiryText,
                 axis: .vertical
             )

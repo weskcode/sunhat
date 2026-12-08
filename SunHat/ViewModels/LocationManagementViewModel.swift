@@ -18,7 +18,7 @@ final class LocationManagementViewModel: NSObject, ObservableObject {
     // MARK: - Published Properties
     
     @Published var currentLocation: CLLocation?
-    @Published var currentLocationName: String = "Getting location..."
+    @Published var currentLocationName: String = String(localized: "Getting location…", comment: "Placeholder location name while the current location is being resolved")
     @Published var currentLocationAccuracy: String = "Unknown"
     @Published var authorizationStatus: CLAuthorizationStatus = .notDetermined
     @Published var locationServicesEnabled: Bool = true
@@ -151,7 +151,7 @@ final class LocationManagementViewModel: NSObject, ObservableObject {
 
         isLoadingCurrentLocation = true
         locationError = nil
-        currentLocationName = "Getting location..."
+        currentLocationName = String(localized: "Getting location…", comment: "Placeholder location name while the current location is being resolved")
 
         logger.info("Starting location update")
         locationManager.startUpdatingLocation()

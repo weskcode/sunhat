@@ -180,7 +180,7 @@ enum WeatherCondition: String, Codable, CaseIterable {
     case windy = "windy"
     case unknown = "unknown"
     
-    var displayName: String {
+    nonisolated var displayName: String {
         switch self {
         case .clear:
             return String(localized: "Clear", comment: "Weather condition name")
@@ -276,6 +276,12 @@ enum ForecastConfidence: String, Codable, CaseIterable {
 }
 
 extension WeatherData {
+    /// Daylight from today's sunrise and sunset; assumes day when either is unknown.
+    func isDaylight(at date: Date = Date()) -> Bool {
+        guard let sunrise, let sunset else { return true }
+        return date >= sunrise && date < sunset
+    }
+
     var isExpired: Bool {
         guard let expiresAt = expiresAt else { return false }
         return Date() > expiresAt

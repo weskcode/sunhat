@@ -81,7 +81,7 @@ struct DashboardViewModelTests {
         let fresh = DashboardViewModel()
         #expect(fresh.currentTemperature == 0.0)
         #expect(fresh.humidity == 0)
-        #expect(fresh.weatherDescription == String(localized: "Loading...", comment: "Placeholder shown before weather data has loaded"))
+        #expect(fresh.weatherDescription == String(localized: "Loading…", comment: "Placeholder shown before weather data has loaded"))
         #expect(fresh.errorMessage == nil)
         #expect(fresh.activeReminders.isEmpty)
         #expect(fresh.forecastData.isEmpty)

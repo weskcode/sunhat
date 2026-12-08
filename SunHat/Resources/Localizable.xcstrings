@@ -2157,6 +2157,17 @@
         }
       }
     },
+    "Correct or update your personal information" : {
+      "comment" : "Privacy rights row description for the right to rectification",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corrige o actualiza tu información personal"
+          }
+        }
+      }
+    },
     "Could not reach the App Store. Check your connection and try again." : {
       "comment" : "Alert message when restore fails",
       "extractionState" : "manual",
@@ -2822,12 +2833,12 @@
         }
       }
     },
-    "Describe your inquiry..." : {
+    "Describe your inquiry…" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Describe tu solicitud..."
+            "value" : "Describe tu solicitud…"
           }
         }
       }
@@ -3366,6 +3377,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Exportar ajustes"
+          }
+        }
+      }
+    },
+    "Export as JSON" : {
+      "comment" : "Privacy rights row button that exports data as JSON",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar como JSON"
           }
         }
       }
@@ -4014,6 +4036,17 @@
         }
       }
     },
+    "Getting location…" : {
+      "comment" : "Placeholder location name while the current location is being resolved",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obteniendo ubicación…"
+          }
+        }
+      }
+    },
     "Go directly to the app" : {
       "localizations" : {
         "es" : {
@@ -4582,6 +4615,17 @@
         }
       }
     },
+    "Icons and symbols throughout the app" : {
+      "comment" : "About screen acknowledgment description for SF Symbols",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iconos y símbolos en toda la app"
+          }
+        }
+      }
+    },
     "Idea" : {
       "comment" : "Reminder icon activity name",
       "localizations" : {
@@ -4653,6 +4697,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Incluir"
+          }
+        }
+      }
+    },
+    "Include state or country for better results" : {
+      "comment" : "City search tip",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incluye el estado o país para obtener mejores resultados"
           }
         }
       }
@@ -5018,35 +5073,35 @@
         }
       }
     },
-    "Loading location..." : {
+    "Loading location…" : {
       "comment" : "Placeholder shown before the user's location is resolved",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cargando ubicación..."
+            "value" : "Cargando ubicación…"
           }
         }
       }
     },
-    "Loading weather..." : {
+    "Loading weather…" : {
       "comment" : "Progress label while the weather tab loads",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cargando el clima..."
+            "value" : "Cargando el clima…"
           }
         }
       }
     },
-    "Loading..." : {
+    "Loading…" : {
       "comment" : "Placeholder shown before weather data has loaded",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cargando..."
+            "value" : "Cargando…"
           }
         }
       }
@@ -6363,6 +6418,17 @@
         }
       }
     },
+    "On-device data storage" : {
+      "comment" : "About screen acknowledgment description for SwiftData",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Almacenamiento de datos en el dispositivo"
+          }
+        }
+      }
+    },
     "Open ${section} in SunHat" : {
       "localizations" : {
         "es" : {
@@ -7282,6 +7348,17 @@
         }
       }
     },
+    "Receive your data in a machine-readable format" : {
+      "comment" : "Privacy rights row description for the right to portability",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recibe tus datos en un formato legible por máquina"
+          }
+        }
+      }
+    },
     "Red" : {
       "comment" : "Reminder color swatch name",
       "localizations" : {
@@ -7708,6 +7785,17 @@
         }
       }
     },
+    "Results" : {
+      "comment" : "Reminder list section heading for search or filter results",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resultados"
+          }
+        }
+      }
+    },
     "Resume" : {
       "localizations" : {
         "es" : {
@@ -7746,6 +7834,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Patrón de pulso rítmico"
+          }
+        }
+      }
+    },
+    "Right to Access" : {
+      "comment" : "Privacy rights row title (GDPR Art. 15)",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Derecho de acceso"
+          }
+        }
+      }
+    },
+    "Right to Deletion" : {
+      "comment" : "Privacy rights row title (GDPR Art. 17)",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Derecho de supresión"
+          }
+        }
+      }
+    },
+    "Right to Portability" : {
+      "comment" : "Privacy rights row title (GDPR Art. 20)",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Derecho a la portabilidad"
+          }
+        }
+      }
+    },
+    "Right to Rectification" : {
+      "comment" : "Privacy rights row title (GDPR Art. 16)",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Derecho de rectificación"
           }
         }
       }
@@ -7954,12 +8086,12 @@
         }
       }
     },
-    "Search tasks..." : {
+    "Search tasks…" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buscar tareas..."
+            "value" : "Buscar tareas…"
           }
         }
       }
@@ -7979,7 +8111,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Consejos de búsqueda: incluye el estado o país para obtener mejores resultados. Prueba \"Portland, OR\" en lugar de solo \"Portland\". Usa nombres de ciudades comunes."
+            "value" : "Consejos de búsqueda: incluye el estado o país para obtener mejores resultados. Prueba \"Portland, OR\" en lugar de solo \"Portland\". Usa nombres de ciudades comunes en inglés."
           }
         }
       }
@@ -8004,22 +8136,22 @@
         }
       }
     },
-    "Searching for cities..." : {
+    "Searching for cities…" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buscando ciudades..."
+            "value" : "Buscando ciudades…"
           }
         }
       }
     },
-    "Searching..." : {
+    "Searching…" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buscando..."
+            "value" : "Buscando…"
           }
         }
       }
@@ -10044,6 +10176,17 @@
         }
       }
     },
+    "Try 'Portland, OR' instead of just 'Portland'" : {
+      "comment" : "City search tip; keep the example city names",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prueba «Portland, OR» en lugar de solo «Portland»"
+          }
+        }
+      }
+    },
     "Try Again" : {
       "comment" : "Retry button in the weather tab's unavailable state",
       "localizations" : {
@@ -10377,6 +10520,17 @@
         }
       }
     },
+    "Use common city names in English" : {
+      "comment" : "City search tip",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa nombres de ciudades comunes en inglés"
+          }
+        }
+      }
+    },
     "Use current location" : {
       "localizations" : {
         "es" : {
@@ -10584,6 +10738,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ver pronóstico"
+          }
+        }
+      }
+    },
+    "View and export all data we have about you" : {
+      "comment" : "Privacy rights row description for the right to access",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consulta y exporta todos los datos que tenemos sobre ti"
           }
         }
       }
@@ -10839,7 +11004,6 @@
       }
     },
     "Weather data provider" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
