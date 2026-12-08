@@ -138,7 +138,9 @@ final class TriggerEngineManager: ObservableObject {
         }
         Self.registeredBackgroundTaskIdentifiers.insert(backgroundTaskIdentifier)
 
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: backgroundTaskIdentifier, using: nil) { task in
+        // The handler block is not Sendable, so it inherits this type's main-actor
+        // isolation; delivering it on the main queue keeps Swift 6's runtime check satisfied.
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: backgroundTaskIdentifier, using: .main) { task in
             Task {
                 guard let refreshTask = task as? BGAppRefreshTask else {
                     task.setTaskCompleted(success: false)
@@ -177,8 +179,10 @@ final class TriggerEngineManager: ObservableObject {
             await evaluateAllReminders(isBackground: true)
         }
 
-        task.expirationHandler = {
-            self.logger.warning("Background evaluation task expired")
+        // The system calls this on an arbitrary queue, so it must not be main-actor isolated.
+        let logger = self.logger
+        task.expirationHandler = { @Sendable in
+            logger.warning("Background evaluation task expired")
             workTask.cancel()
         }
 

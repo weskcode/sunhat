@@ -51,7 +51,9 @@ final class BackgroundWeatherManager: ObservableObject {
         }
         isBackgroundTaskRegistered = true
 
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: self.taskIdentifier, using: nil) { task in
+        // The handler block is not Sendable, so it inherits this type's main-actor
+        // isolation; delivering it on the main queue keeps Swift 6's runtime check satisfied.
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: self.taskIdentifier, using: .main) { task in
             Task {
                 guard let refreshTask = task as? BGAppRefreshTask else {
                     task.setTaskCompleted(success: false)
@@ -65,13 +67,9 @@ final class BackgroundWeatherManager: ObservableObject {
         return true
     }
     
+    /// Read synchronously so a scheduling attempt right after launch never sees a stale value.
     private func updateBackgroundRefreshStatus() {
-        Task {
-            let status = await MainActor.run { UIApplication.shared.backgroundRefreshStatus }
-            await MainActor.run {
-                self.isBackgroundRefreshEnabled = (status == .available)
-            }
-        }
+        isBackgroundRefreshEnabled = UIApplication.shared.backgroundRefreshStatus == .available
     }
     
     /// Schedules the next background refresh. Returns whether a request was
@@ -108,8 +106,10 @@ final class BackgroundWeatherManager: ObservableObject {
             await TriggerEngineManager.shared.evaluateAllReminders(isBackground: true)
         }
 
-        task.expirationHandler = {
-            self.logger.warning("Background task expired")
+        // The system calls this on an arbitrary queue, so it must not be main-actor isolated.
+        let logger = self.logger
+        task.expirationHandler = { @Sendable in
+            logger.warning("Background task expired")
             workTask.cancel()
         }
 
@@ -124,7 +124,10 @@ final class BackgroundWeatherManager: ObservableObject {
     
     // MARK: - Public Interface
     
+    /// Schedules the next refresh when notifications are allowed. Never prompts;
+    /// the app calls it at launch and on each return to the foreground.
     func requestBackgroundRefreshPermission() async -> Bool {
+        updateBackgroundRefreshStatus()
         let center = UNUserNotificationCenter.current()
 
         let settings = await center.notificationSettings()

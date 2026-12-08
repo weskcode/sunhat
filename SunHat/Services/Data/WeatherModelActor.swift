@@ -15,6 +15,12 @@ import OSLog
 /// Actor for handling SwiftData operations in background with proper concurrency isolation
 @ModelActor
 actor WeatherModelActor {
+    /// A ModelContext created on the main thread binds to the main queue, so an
+    /// actor created there runs its SwiftData work on the main thread too.
+    nonisolated static func makeOffMain(modelContainer: ModelContainer) async -> WeatherModelActor {
+        await Task.detached { WeatherModelActor(modelContainer: modelContainer) }.value
+    }
+
     private let logger = Logger(subsystem: "org.wesley.sunhat", category: "WeatherModelActor")
     
     /// Fetches weather data with caching and backup provider support
@@ -162,7 +168,7 @@ do {
 
         // Convert to Sendable transfer objects
         let transfers = filteredData.map { weatherData in
-            ModelDataConverter.convertWeatherData(weatherData)
+            ModelDataConverter.convertWeatherData(weatherData, includeForecast: false)
         }
 
         logger.info("Fetched \(transfers.count) historical weather data records")
@@ -723,7 +729,9 @@ public final class ModelDataConverter {
     }
     
     /// Converts WeatherData to Sendable transfer object
-    nonisolated static func convertWeatherData(_ weatherData: WeatherData) -> WeatherDataTransfer {
+    /// History readers pass `includeForecast: false`: they use only the
+    /// current readings, and each sample carries about ten forecast rows.
+    nonisolated static func convertWeatherData(_ weatherData: WeatherData, includeForecast: Bool = true) -> WeatherDataTransfer {
         return WeatherDataTransfer(
             timestamp: weatherData.timestamp,
             temperature: weatherData.temperature,
@@ -747,7 +755,7 @@ public final class ModelDataConverter {
             weatherDescription: weatherData.weatherDescription,
             locationLatitude: weatherData.locationLatitude,
             locationLongitude: weatherData.locationLongitude,
-            forecastDays: weatherData.forecastDays.map { forecast in
+            forecastDays: !includeForecast ? [] : weatherData.forecastDays.map { forecast in
                 ForecastDayTransfer(
                     date: forecast.date,
                     highTemperature: forecast.highTemperature,

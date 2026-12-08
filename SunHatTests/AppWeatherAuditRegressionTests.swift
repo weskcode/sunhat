@@ -113,7 +113,9 @@ struct AppWeatherAuditRegressionTests {
         #expect(cached.id == refreshed.id)
         let nearby = try #require(await service.getCachedWeatherData(for: CLLocation(latitude: 40.711, longitude: -74.004)))
         #expect(nearby.temperature == 85)
-        first.timestamp = Date().addingTimeInterval(-16 * 60)
+        let firstID = first.id
+        let storedFirst = try #require(store.mainContext.fetch(FetchDescriptor<WeatherData>(predicate: #Predicate { $0.id == firstID })).first)
+        storedFirst.timestamp = Date().addingTimeInterval(-16 * 60)
         try store.mainContext.save()
         _ = try await service.fetchWeatherData(for: location, forceRefresh: true)
         #expect(try store.mainContext.fetchCount(FetchDescriptor<WeatherData>()) == 2)

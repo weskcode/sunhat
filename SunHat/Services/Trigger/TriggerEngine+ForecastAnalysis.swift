@@ -129,11 +129,11 @@ extension TriggerEngine {
     ) async -> TriggerEvaluationResult {
         
         do {
-            let weatherDataDTO = try await weatherAPI.fetchWeatherData(for: location)
+            let (weatherDataDTO, fetchedAt) = try await fetchWeatherDTO(for: location)
             
             // Convert DTO to WeatherDataTransfer inline
             let weatherTransfer = WeatherDataTransfer(
-                timestamp: Date(),
+                timestamp: fetchedAt,
                 temperature: weatherDataDTO.temperature,
                 apparentTemperature: weatherDataDTO.feelsLike,
                 humidity: weatherDataDTO.humidity,

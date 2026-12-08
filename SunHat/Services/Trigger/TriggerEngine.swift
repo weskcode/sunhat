@@ -96,16 +96,21 @@ actor TriggerEngine {
     
     static func shared(
         modelContainer: ModelContainer,
-        weatherAPI: any WeatherAPI = AppleWeatherKitAPI()
+        weatherAPI: any WeatherAPI = CachingWeatherAPI(base: AppleWeatherKitAPI(), maxAge: 10 * 60)
     ) async -> TriggerEngine {
         let key = ObjectIdentifier(modelContainer)
-        
+
+        if let existing = await MainActor.run(body: { _instances[key] }) {
+            return existing
+        }
+        let modelActor = await WeatherModelActor.makeOffMain(modelContainer: modelContainer)
+
         return await MainActor.run {
             if let existing = _instances[key] {
                 return existing
             }
-            
-            let new = TriggerEngine(modelContainer: modelContainer, weatherAPI: weatherAPI)
+
+            let new = TriggerEngine(modelActor: modelActor, weatherAPI: weatherAPI)
             _instances[key] = new
             return new
         }
@@ -125,8 +130,8 @@ actor TriggerEngine {
     private var lastEvaluationTime: Date?
     private var averageEvaluationDuration: TimeInterval = 0
     
-    private init(modelContainer: ModelContainer, weatherAPI: any WeatherAPI) {
-        self.modelActor = WeatherModelActor(modelContainer: modelContainer)
+    private init(modelActor: WeatherModelActor, weatherAPI: any WeatherAPI) {
+        self.modelActor = modelActor
         self.weatherAPI = weatherAPI
         logger.info("TriggerEngine initialized with ModelActor")
     }
@@ -296,10 +301,19 @@ actor TriggerEngine {
         return result
     }
 
+    /// The provider response and when it was fetched, which is earlier than now
+    /// when the shared response cache served it.
+    func fetchWeatherDTO(for location: CLLocation) async throws -> (dto: WeatherDataDTO, fetchedAt: Date) {
+        if let cachingAPI = weatherAPI as? CachingWeatherAPI {
+            return try await cachingAPI.fetchWeatherDataWithFetchDate(for: location)
+        }
+        return (try await weatherAPI.fetchWeatherData(for: location), Date())
+    }
+
     private func fetchWeatherTransfer(for location: CLLocation) async throws -> WeatherDataTransfer {
-        let weatherData = try await weatherAPI.fetchWeatherData(for: location)
+        let (weatherData, fetchedAt) = try await fetchWeatherDTO(for: location)
         return WeatherDataTransfer(
-            timestamp: Date(),
+            timestamp: fetchedAt,
             temperature: weatherData.temperature,
             apparentTemperature: weatherData.feelsLike,
             humidity: weatherData.humidity,

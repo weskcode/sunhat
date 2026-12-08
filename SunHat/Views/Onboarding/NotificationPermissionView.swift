@@ -190,6 +190,9 @@ final class NotificationPermissionManager: NSObject, ObservableObject {
         Task {
             do {
                 let granted = try await notificationCenter.requestAuthorization(options: [.alert, .badge, .sound])
+                if granted {
+                    _ = await BackgroundWeatherManager.shared.requestBackgroundRefreshPermission()
+                }
                 await MainActor.run {
                     checkNotificationStatus()
                     if !granted {
