@@ -57,6 +57,7 @@ final class SettingsViewModel {
     // Location
     var locationEnabled = false
     var currentLocationName = "Unknown"
+    var isUsingManualLocation = false
 
     // Preferences
     var temperatureUnit: TemperatureUnit = .fahrenheit
@@ -256,8 +257,16 @@ final class SettingsViewModel {
         locationEnabled = status == .authorizedWhenInUse || status == .authorizedAlways
     }
 
+    func showDeviceLocation() async {
+        isUsingManualLocation = false
+        currentLocationName = String(localized: "Getting location…", comment: "Placeholder location name while the current location is being resolved")
+        _ = await LocationPermissionManager.shared.resolveCurrentLocation()
+        checkLocationStatus()
+    }
+
     private func updateCurrentLocation() {
         currentLocationName = LocationPermissionManager.shared.getDisplayLocation()
+        isUsingManualLocation = LocationPermissionManager.shared.manualLocation != nil
     }
 
     // MARK: - Appearance Methods

@@ -176,6 +176,13 @@ struct SettingsView: View {
                 Button("Choose City Manually…") {
                     activeSheet = .manualLocationEntry
                 }
+
+                if viewModel.isUsingManualLocation {
+                    Button("Use Current Location") {
+                        locationViewModel.activateGPSLocation()
+                        Task { await viewModel.showDeviceLocation() }
+                    }
+                }
             } else {
                 Button("Allow Location Access") {
                     viewModel.requestLocationPermission()

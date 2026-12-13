@@ -99,4 +99,59 @@ struct ManualLocationActivationTests {
         #expect(try context.fetch(FetchDescriptor<UserPreferences>()).isEmpty)
         #expect(manager.manualLocation?.name == "Lima")
     }
+
+    @Test("Returning to GPS clears the manual city from both stores")
+    func returningToGPSClearsManualLocation() throws {
+        let context = try makeContext()
+        context.insert(UserPreferences())
+        try context.save()
+
+        let viewModel = LocationManagementViewModel()
+        viewModel.configure(modelContext: context)
+        let manager = makeManager()
+        let oslo = ManualLocationData(
+            name: "Oslo",
+            coordinate: CLLocationCoordinate2D(latitude: 59.9139, longitude: 10.7522)
+        )
+        viewModel.activateManualLocation(oslo, permissionManager: manager)
+
+        viewModel.activateGPSLocation(permissionManager: manager)
+
+        let saved = try #require(try context.fetch(FetchDescriptor<UserPreferences>()).first)
+        #expect(saved.locationMode == "gps")
+        #expect(saved.manualLocationLatitude == 0)
+        #expect(saved.manualLocationLongitude == 0)
+        #expect(saved.manualLocationName.isEmpty)
+        #expect(manager.manualLocation == nil)
+    }
+
+    @Test("Clearing a manual city drops it as the current location so it is not taken for a GPS fix")
+    func clearingManualLocationDropsItsCoordinate() {
+        let manager = makeManager()
+        manager.setManualLocation(ManualLocationData(
+            name: "Lima",
+            coordinate: CLLocationCoordinate2D(latitude: -12.0464, longitude: -77.0428)
+        ))
+
+        manager.clearManualLocation()
+
+        #expect(manager.manualLocation == nil)
+        #expect(manager.currentLocation == nil)
+    }
+
+    @Test("Clearing a manual city keeps a real GPS fix")
+    func clearingManualLocationKeepsGPSFix() {
+        let manager = makeManager()
+        manager.manualLocation = ManualLocationData(
+            name: "Lima",
+            coordinate: CLLocationCoordinate2D(latitude: -12.0464, longitude: -77.0428)
+        )
+        let gpsFix = CLLocation(latitude: 51.5072, longitude: -0.1276)
+        manager.currentLocation = gpsFix
+
+        manager.clearManualLocation()
+
+        #expect(manager.manualLocation == nil)
+        #expect(manager.currentLocation === gpsFix)
+    }
 }
