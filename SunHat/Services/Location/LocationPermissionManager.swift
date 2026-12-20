@@ -273,6 +273,18 @@ final class LocationPermissionManager: NSObject, ObservableObject {
         
         logger.info("Manual location set: \(location.name)")
     }
+
+    func clearManualLocation() {
+        guard let manual = manualLocation else { return }
+        manualLocation = nil
+        // setManualLocation stores the city as currentLocation, which would pass as a fresh GPS fix.
+        if let current = currentLocation,
+           current.coordinate.latitude == manual.coordinate.latitude,
+           current.coordinate.longitude == manual.coordinate.longitude {
+            currentLocation = nil
+        }
+        logger.info("Manual location cleared")
+    }
     
     // MARK: - Utility Methods
     

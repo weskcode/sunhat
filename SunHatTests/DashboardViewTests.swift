@@ -94,6 +94,39 @@ struct DashboardViewModelTests {
         #expect(viewModel.errorMessage?.isEmpty == false)
         #expect(viewModel.connectionStatus == .disconnected)
     }
+
+    @Test("Fresh weather refreshes when the chosen location changed")
+    func refreshFollowsLocationChange() {
+        let now = Date()
+        let fresh = now.addingTimeInterval(-60)
+        let stale = now.addingTimeInterval(-601)
+        func needsRefresh(_ lastUpdate: Date?, _ last: String?, _ current: String) -> Bool {
+            DashboardViewModel.needsRefresh(lastUpdate: lastUpdate, now: now, staleAfter: 600, lastLocationSource: last, currentLocationSource: current)
+        }
+        #expect(needsRefresh(fresh, "gps", "gps") == false)
+        #expect(needsRefresh(fresh, "manual:59.9139,10.7522", "gps"))
+        #expect(needsRefresh(fresh, "gps", "manual:59.9139,10.7522"))
+        #expect(needsRefresh(stale, "gps", "gps"))
+        #expect(needsRefresh(nil, "gps", "gps"))
+    }
+
+    @Test("Location source names the manual city by coordinates and otherwise the device")
+    func locationSourceFromPreferences() {
+        let preferences = UserPreferences()
+        #expect(DashboardViewModel.locationSource(for: nil) == "gps")
+        preferences.locationMode = "gps"
+        #expect(DashboardViewModel.locationSource(for: preferences) == "gps")
+        preferences.locationMode = "manual"
+        preferences.manualLocationLatitude = 59.9139
+        preferences.manualLocationLongitude = 10.7522
+        #expect(DashboardViewModel.locationSource(for: preferences) == "manual:59.9139,10.7522")
+        preferences.manualLocationLatitude = 0
+        preferences.manualLocationLongitude = 0
+        #expect(DashboardViewModel.locationSource(for: preferences) == "gps")
+        let lima = CLLocationCoordinate2D(latitude: -12.0464, longitude: -77.0428)
+        #expect(DashboardViewModel.locationSource(for: nil, fallbackManual: lima) == "manual:-12.0464,-77.0428")
+        #expect(DashboardViewModel.locationSource(for: preferences, fallbackManual: lima) == "manual:-12.0464,-77.0428")
+    }
 }
 
 private struct UnavailableDashboardLocation: LocationManaging {

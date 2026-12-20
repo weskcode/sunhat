@@ -310,6 +310,30 @@ final class LocationManagementViewModel: NSObject, ObservableObject {
         }
     }
 
+    /// Returns the app to the device's location after a manual city was chosen.
+    /// Clears both stores for the same reason as `activateManualLocation`.
+    func activateGPSLocation(
+        permissionManager: LocationPermissionManager = .shared
+    ) {
+        permissionManager.clearManualLocation()
+
+        guard let modelContext else { return }
+
+        do {
+            guard let preferences = try modelContext.fetch(FetchDescriptor<UserPreferences>()).first else {
+                return
+            }
+            preferences.locationMode = "gps"
+            preferences.manualLocationLatitude = 0
+            preferences.manualLocationLongitude = 0
+            preferences.manualLocationName = ""
+            preferences.updateTimestamp()
+            try modelContext.save()
+        } catch {
+            logger.error("Failed to update GPS location preference: \(error.localizedDescription)")
+        }
+    }
+
     func addSavedLocation(_ location: SavedLocation) {
         guard let modelContext = modelContext else { return }
         

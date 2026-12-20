@@ -114,6 +114,7 @@ final class DashboardViewModel: ObservableObject {
     private let refreshInterval: TimeInterval = 300 // 5 minutes
     private let staleWeatherInterval: TimeInterval = 600 // 10 minutes
     private var hasLoadedInitialWeather = false
+    private var lastFetchedLocationSource: String?
 
     /// Entities whose saves change what the reminder cards show.
     nonisolated private static let reminderDisplayEntities: Set<String> = [
@@ -204,7 +205,7 @@ final class DashboardViewModel: ObservableObject {
         errorMessage = nil
 
         do {
-            // Get current location
+            let locationSource = currentLocationSource()
             guard let location = await getCurrentLocation() else {
                 logger.error("Location unavailable, cannot fetch weather")
                 errorMessage = String(localized: "Unable to determine your location. Please check location permissions in Settings.", comment: "Dashboard error when no location can be resolved for a weather refresh")
@@ -222,6 +223,7 @@ final class DashboardViewModel: ObservableObject {
             // so no MainActor.run hop is needed, these assignments are safe as-is.
             updateWeatherData(weatherData)
             lastUpdateTime = weatherData.timestamp
+            lastFetchedLocationSource = locationSource
             connectionStatus = Date().timeIntervalSince(weatherData.timestamp) < 15 * 60 ? .connected : .disconnected
 
             logger.info("Weather data refresh completed successfully")
@@ -308,29 +310,59 @@ final class DashboardViewModel: ObservableObject {
     }
 
     func refreshWeatherDataIfNeeded() async {
-        // Retry an initial failure as well as weather older than 10 minutes.
         guard !isLoading else { return }
-        if let lastUpdate = lastUpdateTime,
-           now().timeIntervalSince(lastUpdate) <= staleWeatherInterval {
-            return
-        }
+        guard Self.needsRefresh(
+            lastUpdate: lastUpdateTime,
+            now: now(),
+            staleAfter: staleWeatherInterval,
+            lastLocationSource: lastFetchedLocationSource,
+            currentLocationSource: currentLocationSource()
+        ) else { return }
 
         await refreshWeatherData()
     }
-    
+
+    /// Weather needs a refresh after a failed first load, once it is older than
+    /// `staleAfter`, or when the chosen location changed since the last fetch.
+    nonisolated static func needsRefresh(
+        lastUpdate: Date?,
+        now: Date,
+        staleAfter: TimeInterval,
+        lastLocationSource: String?,
+        currentLocationSource: String
+    ) -> Bool {
+        guard let lastUpdate else { return true }
+        if now.timeIntervalSince(lastUpdate) > staleAfter { return true }
+        return lastLocationSource != currentLocationSource
+    }
+
+    /// Identifies where weather comes from: the device, or a manual city by its coordinates.
+    /// Follows `getCurrentLocation()`: preferences first, then the location manager's manual city.
+    static func locationSource(for preferences: UserPreferences?, fallbackManual: CLLocationCoordinate2D? = nil) -> String {
+        guard let manual = preferences.flatMap(manualCoordinate(in:)) ?? fallbackManual else { return "gps" }
+        return "manual:\(manual.latitude),\(manual.longitude)"
+    }
+
+    private static func manualCoordinate(in preferences: UserPreferences) -> CLLocationCoordinate2D? {
+        guard preferences.locationMode == "manual",
+              preferences.manualLocationLatitude != 0 || preferences.manualLocationLongitude != 0 else { return nil }
+        return CLLocationCoordinate2D(latitude: preferences.manualLocationLatitude, longitude: preferences.manualLocationLongitude)
+    }
+
+    private func savedPreferences() -> UserPreferences? {
+        try? modelContext?.fetch(FetchDescriptor<UserPreferences>()).first
+    }
+
+    private func currentLocationSource() -> String {
+        Self.locationSource(for: savedPreferences(), fallbackManual: LocationPermissionManager.shared.manualLocation?.coordinate)
+    }
+
     private func getCurrentLocation() async -> CLLocation? {
-        // 1) Check UserPreferences for saved manual location
-        if let modelContext = modelContext {
-            let descriptor = FetchDescriptor<UserPreferences>()
-            if let prefs = try? modelContext.fetch(descriptor).first,
-               prefs.locationMode == "manual",
-               prefs.manualLocationLatitude != 0 || prefs.manualLocationLongitude != 0 {
-                let loc = CLLocation(latitude: prefs.manualLocationLatitude, longitude: prefs.manualLocationLongitude)
-                currentLocationName = prefs.manualLocationName.isEmpty
-                    ? String(localized: "Manual Location", comment: "Dashboard location label for an unnamed manually entered location")
-                    : LocationDisplayFormatter.privacyPreservingName(from: prefs.manualLocationName)
-                return loc
-            }
+        if let prefs = savedPreferences(), let manual = Self.manualCoordinate(in: prefs) {
+            currentLocationName = prefs.manualLocationName.isEmpty
+                ? String(localized: "Manual Location", comment: "Dashboard location label for an unnamed manually entered location")
+                : LocationDisplayFormatter.privacyPreservingName(from: prefs.manualLocationName)
+            return CLLocation(latitude: manual.latitude, longitude: manual.longitude)
         }
 
         if let resolved = await locationManager.currentLocation() {
