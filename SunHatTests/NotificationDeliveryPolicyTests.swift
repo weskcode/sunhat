@@ -31,8 +31,8 @@ struct NotificationDeliveryPolicyTests {
         let preferences = UserPreferences()
         preferences.notificationsEnabled = notificationsEnabled
         preferences.quietHoursEnabled = quietHoursEnabled
-        preferences.quietHoursStart = calendar.date(from: DateComponents(hour: quietStart.0, minute: quietStart.1))!
-        preferences.quietHoursEnd = calendar.date(from: DateComponents(hour: quietEnd.0, minute: quietEnd.1))!
+        preferences.quietHoursStartMinutes = quietStart.0 * 60 + quietStart.1
+        preferences.quietHoursEndMinutes = quietEnd.0 * 60 + quietEnd.1
         preferences.allowWeekendNotifications = allowWeekends
         return preferences
     }
@@ -75,6 +75,35 @@ struct NotificationDeliveryPolicyTests {
     func equalStartAndEndNeverBlocks() {
         let preferences = makePreferences(quietHoursEnabled: true, quietStart: (9, 0), quietEnd: (9, 0))
         #expect(preferences.allowsNotificationDelivery(at: weekday(at: 9), calendar: calendar))
+    }
+
+    @Test("Quiet hours keep their local clock times after the phone changes time zone")
+    func quietHoursFollowLocalClockAcrossTimeZones() throws {
+        var home = Calendar(identifier: .gregorian)
+        home.timeZone = try #require(TimeZone(identifier: "America/Denver"))
+        var away = Calendar(identifier: .gregorian)
+        away.timeZone = try #require(TimeZone(identifier: "Asia/Tokyo"))
+
+        // A row saved by an older build: legacy dates made at home, no minutes.
+        let preferences = UserPreferences()
+        preferences.quietHoursEnabled = true
+        preferences.quietHoursStartMinutes = nil
+        preferences.quietHoursEndMinutes = nil
+        preferences.quietHoursStart = try #require(home.date(from: DateComponents(hour: 22, minute: 0)))
+        preferences.quietHoursEnd = try #require(home.date(from: DateComponents(hour: 7, minute: 0)))
+
+        #expect(preferences.convertLegacyQuietHours(calendar: home))
+
+        func awayTime(hour: Int, minute: Int = 0) throws -> Date {
+            try #require(away.date(from: DateComponents(year: 2026, month: 6, day: 10, hour: hour, minute: minute)))
+        }
+
+        #expect(preferences.isInQuietHours(try awayTime(hour: 22), calendar: away))
+        #expect(preferences.isInQuietHours(try awayTime(hour: 2), calendar: away))
+        #expect(preferences.isInQuietHours(try awayTime(hour: 6, minute: 59), calendar: away))
+        #expect(preferences.isInQuietHours(try awayTime(hour: 7), calendar: away) == false)
+        #expect(preferences.isInQuietHours(try awayTime(hour: 15), calendar: away) == false)
+        #expect(preferences.isInQuietHours(try awayTime(hour: 21, minute: 59), calendar: away) == false)
     }
 
     @Test("Disallowed weekends block Saturday but not Wednesday")

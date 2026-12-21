@@ -103,6 +103,17 @@ struct SunHatApp: App {
         Task { try? await UNUserNotificationCenter.current().setBadgeCount(0) }
     }
 
+    /// Runs at every launch, before any delivery check, so a legacy window is
+    /// fixed to the clock in the zone where the updated app first starts.
+    private static func convertLegacyQuietHours(in container: ModelContainer) {
+        do {
+            try UserPreferences.convertLegacyQuietHours(in: container.mainContext)
+        } catch {
+            Logger(subsystem: "org.wesley.sunhat", category: "QuietHoursConversion")
+                .error("Failed to convert legacy quiet hours: \(error.localizedDescription)")
+        }
+    }
+
     private static func prepareSharedStoreDirectory() {
         guard let appGroupURL = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: "group.org.wesley.sunhat"
@@ -162,6 +173,7 @@ struct SunHatApp: App {
 
     init() {
         let container = sharedModelContainer
+        Self.convertLegacyQuietHours(in: container)
         BackgroundWeatherManager.shared.configure(modelContainer: container)
         // BGTaskScheduler only accepts launch handlers registered before launch
         // finishes; creating the manager here registers its handler in time.

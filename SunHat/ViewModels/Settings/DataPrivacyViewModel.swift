@@ -203,7 +203,7 @@ final class DataPrivacyViewModel {
     
     // MARK: - Private Methods
 
-    private func generateExportData() async throws -> [String: Any] {
+    func generateExportData() async throws -> [String: Any] {
         guard let context = modelContext else {
             throw DataPrivacyError.noModelContext
         }
@@ -220,12 +220,13 @@ final class DataPrivacyViewModel {
         
         // Export user preferences
         if let preferences = try await fetchUserPreferences() {
+            let quietHours = preferences.quietHoursWindow()
             exportData["user_preferences"] = [
                 "temperature_unit": preferences.temperatureUnit.rawValue,
                 "notification_timing": preferences.defaultNotificationTiming.rawValue,
                 "quiet_hours_enabled": preferences.quietHoursEnabled,
-                "quiet_hours_start": ISO8601DateFormatter().string(from: preferences.quietHoursStart),
-                "quiet_hours_end": ISO8601DateFormatter().string(from: preferences.quietHoursEnd),
+                "quiet_hours_start": UserPreferences.clockString(minutesAfterMidnight: quietHours.start),
+                "quiet_hours_end": UserPreferences.clockString(minutesAfterMidnight: quietHours.end),
                 "weekend_notifications": preferences.allowWeekendNotifications,
                 "max_daily_notifications": preferences.maximumDailyNotifications,
                 "notification_grouping": preferences.notificationGrouping.rawValue,

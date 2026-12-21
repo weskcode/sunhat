@@ -20,8 +20,15 @@ final class UserPreferences {
     /// permission in Settings. Checked by every notification send path.
     var notificationsEnabled: Bool = true
     var quietHoursEnabled: Bool = true
+    /// Legacy quiet-hours storage. A date moves on the clock when the time
+    /// zone changes, so these are read only for a row that has no minutes yet.
     var quietHoursStart: Date = Calendar.current.date(from: DateComponents(hour: 22, minute: 0)) ?? Date()
     var quietHoursEnd: Date = Calendar.current.date(from: DateComponents(hour: 7, minute: 0)) ?? Date()
+    /// Quiet-hours window as minutes after local midnight. The default must
+    /// stay `nil`: it marks a row from an older build that still needs its
+    /// legacy dates converted, and any other default would replace saved times.
+    var quietHoursStartMinutes: Int?
+    var quietHoursEndMinutes: Int?
     var allowWeekendNotifications: Bool = true
     var maximumDailyNotifications: Int = 5
     /// Running count of notifications delivered on `lastNotificationDate`. Resets
@@ -57,25 +64,27 @@ final class UserPreferences {
         self.quietHoursEnabled = true
         self.quietHoursStart = Calendar.current.date(from: DateComponents(hour: 22, minute: 0)) ?? Date()
         self.quietHoursEnd = Calendar.current.date(from: DateComponents(hour: 7, minute: 0)) ?? Date()
+        self.quietHoursStartMinutes = Self.defaultQuietHoursStartMinutes
+        self.quietHoursEndMinutes = Self.defaultQuietHoursEndMinutes
         self.allowWeekendNotifications = true
         self.maximumDailyNotifications = 5
         self.createdAt = Date()
         self.updatedAt = Date()
     }
-    
+
     // Computed properties for convenience
     var quietHoursStartTime: String {
         let formatter = DateFormatter()
         formatter.timeStyle = .short
-        return formatter.string(from: quietHoursStart)
+        return formatter.string(from: Self.clockDate(minutesAfterMidnight: quietHoursWindow().start))
     }
-    
+
     var quietHoursEndTime: String {
         let formatter = DateFormatter()
         formatter.timeStyle = .short
-        return formatter.string(from: quietHoursEnd)
+        return formatter.string(from: Self.clockDate(minutesAfterMidnight: quietHoursWindow().end))
     }
-    
+
     // MARK: - Notification Delivery Policy
 
     /// Whether a reminder notification may be delivered at `date` according to
@@ -118,14 +127,8 @@ final class UserPreferences {
     /// time of day. A window whose end is earlier than its start (22:00–07:00)
     /// wraps past midnight.
     func isInQuietHours(_ date: Date = Date(), calendar: Calendar = .current) -> Bool {
-        func minutesIntoDay(_ d: Date) -> Int {
-            let components = calendar.dateComponents([.hour, .minute], from: d)
-            return (components.hour ?? 0) * 60 + (components.minute ?? 0)
-        }
-
-        let now = minutesIntoDay(date)
-        let start = minutesIntoDay(quietHoursStart)
-        let end = minutesIntoDay(quietHoursEnd)
+        let now = Self.minutesAfterMidnight(of: date, calendar: calendar)
+        let (start, end) = quietHoursWindow(calendar: calendar)
 
         if start == end { return false }
         if start < end {
@@ -169,6 +172,63 @@ final class UserPreferences {
         } else {
             addActivityInterest(interest)
         }
+    }
+}
+
+// MARK: - Quiet Hours Storage
+
+extension UserPreferences {
+    static let defaultQuietHoursStartMinutes = 22 * 60
+    static let defaultQuietHoursEndMinutes = 7 * 60
+
+    /// The quiet-hours window as minutes after local midnight. A row that an
+    /// older build saved has no minutes yet, so its legacy dates are read
+    /// with `calendar`.
+    func quietHoursWindow(calendar: Calendar = .current) -> (start: Int, end: Int) {
+        (
+            start: quietHoursStartMinutes ?? Self.minutesAfterMidnight(of: quietHoursStart, calendar: calendar),
+            end: quietHoursEndMinutes ?? Self.minutesAfterMidnight(of: quietHoursEnd, calendar: calendar)
+        )
+    }
+
+    /// Stores the legacy dates as minutes, read with `calendar`. Returns
+    /// whether the row changed. A row that already has minutes is left alone.
+    @discardableResult
+    func convertLegacyQuietHours(calendar: Calendar = .current) -> Bool {
+        guard quietHoursStartMinutes == nil || quietHoursEndMinutes == nil else { return false }
+        let window = quietHoursWindow(calendar: calendar)
+        quietHoursStartMinutes = window.start
+        quietHoursEndMinutes = window.end
+        return true
+    }
+
+    /// Converts every legacy row in the store and saves when one changed.
+    static func convertLegacyQuietHours(in context: ModelContext, calendar: Calendar = .current) throws {
+        var converted = false
+        for preferences in try context.fetch(FetchDescriptor<UserPreferences>()) {
+            if preferences.convertLegacyQuietHours(calendar: calendar) {
+                converted = true
+            }
+        }
+        if converted {
+            try context.save()
+        }
+    }
+
+    static func minutesAfterMidnight(of date: Date, calendar: Calendar = .current) -> Int {
+        let components = calendar.dateComponents([.hour, .minute], from: date)
+        return (components.hour ?? 0) * 60 + (components.minute ?? 0)
+    }
+
+    /// A date that shows `minutes` on the local clock, for time pickers and
+    /// formatters. Never store the result.
+    static func clockDate(minutesAfterMidnight minutes: Int, calendar: Calendar = .current) -> Date {
+        calendar.date(from: DateComponents(hour: minutes / 60, minute: minutes % 60)) ?? Date()
+    }
+
+    /// A 24-hour clock time such as "22:00", the same in every locale.
+    static func clockString(minutesAfterMidnight minutes: Int) -> String {
+        String(format: "%02d:%02d", minutes / 60, minutes % 60)
     }
 }
 

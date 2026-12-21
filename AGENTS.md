@@ -45,3 +45,15 @@ Recorded 2026-12-07 for App Store readiness:
   system prompt; its "Open Settings" variant keeps "Not Now".
 - Tracking (ATT) is requested only after the consent step, and only when
   consent allows ads.
+
+Recorded 2026-12-20 for the quiet-hours time-zone fix:
+
+- Quiet hours are stored as minutes after local midnight in
+  `quietHoursStartMinutes` and `quietHoursEndMinutes`. Both default to `nil`,
+  which marks a row from an older build.
+- The legacy `quietHoursStart` and `quietHoursEnd` date columns stay in the
+  store unused. Removing them is a deliberate storage change.
+- The first launch after the update reads each legacy date in the phone's
+  current time zone, then saves minutes.
+- The data export keeps the `quiet_hours_start` and `quiet_hours_end` keys.
+  Their values are local clock times such as `22:00`.
