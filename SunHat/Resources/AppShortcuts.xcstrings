@@ -1,0 +1,106 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Add a reminder in ${applicationName}" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agrega un recordatorio en ${applicationName}"
+          }
+        }
+      }
+    },
+    "Check today's reminders in ${applicationName}" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consulta los recordatorios de hoy en ${applicationName}"
+          }
+        }
+      }
+    },
+    "Create a weather reminder in ${applicationName}" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crea un recordatorio del clima en ${applicationName}"
+          }
+        }
+      }
+    },
+    "Manage notifications in ${applicationName}" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Administra las notificaciones en ${applicationName}"
+          }
+        }
+      }
+    },
+    "Open notification settings in ${applicationName}" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre los ajustes de notificaciones en ${applicationName}"
+          }
+        }
+      }
+    },
+    "Open settings in ${applicationName}" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre los ajustes en ${applicationName}"
+          }
+        }
+      }
+    },
+    "Show my next ready reminder in ${applicationName}" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra mi próximo recordatorio listo en ${applicationName}"
+          }
+        }
+      }
+    },
+    "Show settings in ${applicationName}" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra los ajustes en ${applicationName}"
+          }
+        }
+      }
+    },
+    "Show today's reminders in ${applicationName}" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra los recordatorios de hoy en ${applicationName}"
+          }
+        }
+      }
+    },
+    "What's ready in ${applicationName}" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qué está listo en ${applicationName}"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

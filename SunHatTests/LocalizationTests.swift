@@ -149,6 +149,38 @@ struct InfoPlistCatalogTests {
     }
 }
 
+@Suite("AppShortcuts.xcstrings completeness")
+struct AppShortcutsCatalogTests {
+    private static let applicationNameToken = "${applicationName}"
+
+    @Test("Every App Shortcut phrase has a non-empty Spanish translation")
+    func everyPhraseHasSpanish() throws {
+        let file = try LocalizationCatalog.load("AppShortcutsCatalog")
+        #expect(!file.strings.isEmpty)
+        var missing: [String] = []
+        for (key, entry) in file.strings {
+            guard let value = entry.localizations?["es"]?.stringUnit?.value, !value.isEmpty else {
+                missing.append(key)
+                continue
+            }
+        }
+        #expect(missing.isEmpty, "Missing Spanish App Shortcut phrases for: \(missing.sorted())")
+    }
+
+    @Test("Every phrase keeps the application-name token in English and Spanish")
+    func everyPhraseKeepsApplicationName() throws {
+        let file = try LocalizationCatalog.load("AppShortcutsCatalog")
+        var missingToken: [String] = []
+        for (key, entry) in file.strings {
+            let spanish = entry.localizations?["es"]?.stringUnit?.value ?? ""
+            if !key.contains(Self.applicationNameToken) || !spanish.contains(Self.applicationNameToken) {
+                missingToken.append(key)
+            }
+        }
+        #expect(missingToken.isEmpty, "Phrases without \(Self.applicationNameToken): \(missingToken.sorted())")
+    }
+}
+
 @Suite("Runtime localization behavior")
 @MainActor
 struct RuntimeLocalizationTests {
