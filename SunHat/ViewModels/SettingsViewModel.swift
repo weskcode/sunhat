@@ -49,8 +49,18 @@ final class SettingsViewModel {
     var notificationsEnabled = false
     var defaultNotificationTiming: NotificationTiming = .immediate
     var quietHoursEnabled = true
-    var quietHoursStart = Calendar.current.date(from: DateComponents(hour: 22, minute: 0)) ?? Date()
-    var quietHoursEnd = Calendar.current.date(from: DateComponents(hour: 7, minute: 0)) ?? Date()
+    var quietHoursStartMinutes = UserPreferences.defaultQuietHoursStartMinutes
+    var quietHoursEndMinutes = UserPreferences.defaultQuietHoursEndMinutes
+    /// Time-picker values. Derived on each read so a time-zone change while
+    /// Settings is open cannot move the window.
+    var quietHoursStart: Date {
+        get { UserPreferences.clockDate(minutesAfterMidnight: quietHoursStartMinutes) }
+        set { quietHoursStartMinutes = UserPreferences.minutesAfterMidnight(of: newValue) }
+    }
+    var quietHoursEnd: Date {
+        get { UserPreferences.clockDate(minutesAfterMidnight: quietHoursEndMinutes) }
+        set { quietHoursEndMinutes = UserPreferences.minutesAfterMidnight(of: newValue) }
+    }
     var allowWeekendNotifications = true
     var maximumDailyNotifications = 5
 
@@ -156,8 +166,9 @@ final class SettingsViewModel {
         temperatureUnit = preferences.temperatureUnit
         defaultNotificationTiming = preferences.defaultNotificationTiming
         quietHoursEnabled = preferences.quietHoursEnabled
-        quietHoursStart = preferences.quietHoursStart
-        quietHoursEnd = preferences.quietHoursEnd
+        let quietHours = preferences.quietHoursWindow()
+        quietHoursStartMinutes = quietHours.start
+        quietHoursEndMinutes = quietHours.end
         allowWeekendNotifications = preferences.allowWeekendNotifications
         maximumDailyNotifications = preferences.maximumDailyNotifications
         lastSyncTime = preferences.lastSyncedAt
@@ -169,8 +180,8 @@ final class SettingsViewModel {
         preferences.temperatureUnit = temperatureUnit
         preferences.defaultNotificationTiming = defaultNotificationTiming
         preferences.quietHoursEnabled = quietHoursEnabled
-        preferences.quietHoursStart = quietHoursStart
-        preferences.quietHoursEnd = quietHoursEnd
+        preferences.quietHoursStartMinutes = quietHoursStartMinutes
+        preferences.quietHoursEndMinutes = quietHoursEndMinutes
         preferences.allowWeekendNotifications = allowWeekendNotifications
         preferences.maximumDailyNotifications = maximumDailyNotifications
         preferences.updateTimestamp()
@@ -285,8 +296,8 @@ final class SettingsViewModel {
         preferences.defaultNotificationTiming = .immediate
         preferences.notificationsEnabled = true
         preferences.quietHoursEnabled = true
-        preferences.quietHoursStart = Calendar.current.date(from: DateComponents(hour: 22, minute: 0)) ?? Date()
-        preferences.quietHoursEnd = Calendar.current.date(from: DateComponents(hour: 7, minute: 0)) ?? Date()
+        preferences.quietHoursStartMinutes = UserPreferences.defaultQuietHoursStartMinutes
+        preferences.quietHoursEndMinutes = UserPreferences.defaultQuietHoursEndMinutes
         preferences.allowWeekendNotifications = true
         preferences.maximumDailyNotifications = 5
         preferences.selectedActivityInterests = []

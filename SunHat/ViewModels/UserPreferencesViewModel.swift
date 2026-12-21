@@ -84,8 +84,9 @@ final class UserPreferencesViewModel {
             existing.defaultNotificationTiming = preferences.defaultNotificationTiming
             existing.selectedActivityInterests = preferences.selectedActivityInterests
             existing.quietHoursEnabled = preferences.quietHoursEnabled
-            existing.quietHoursStart = preferences.quietHoursStart
-            existing.quietHoursEnd = preferences.quietHoursEnd
+            let quietHours = preferences.quietHoursWindow()
+            existing.quietHoursStartMinutes = quietHours.start
+            existing.quietHoursEndMinutes = quietHours.end
             existing.allowWeekendNotifications = preferences.allowWeekendNotifications
             existing.maximumDailyNotifications = preferences.maximumDailyNotifications
             existing.updateTimestamp()
@@ -122,13 +123,14 @@ final class UserPreferencesViewModel {
     
     func exportPreferences() -> [String: Any] {
         let formatter = ISO8601DateFormatter()
+        let quietHours = preferences.quietHoursWindow()
         return [
             "temperatureUnit": preferences.temperatureUnit.rawValue,
             "defaultNotificationTiming": preferences.defaultNotificationTiming.rawValue,
             "selectedActivityInterests": preferences.selectedActivityInterests,
             "quietHoursEnabled": preferences.quietHoursEnabled,
-            "quietHoursStart": formatter.string(from: preferences.quietHoursStart),
-            "quietHoursEnd": formatter.string(from: preferences.quietHoursEnd),
+            "quietHoursStart": UserPreferences.clockString(minutesAfterMidnight: quietHours.start),
+            "quietHoursEnd": UserPreferences.clockString(minutesAfterMidnight: quietHours.end),
             "allowWeekendNotifications": preferences.allowWeekendNotifications,
             "maximumDailyNotifications": preferences.maximumDailyNotifications,
             "createdAt": formatter.string(from: preferences.createdAt),

@@ -116,6 +116,45 @@ struct DataPrivacyViewModelTests {
         #expect(try context.fetch(FetchDescriptor<WeatherReminder>()).count == 1)
     }
 
+    @Test("Export writes quiet hours as local clock times")
+    func exportWritesQuietHoursClockTimes() async throws {
+        let context = try makeInMemoryContext()
+        let preferences = UserPreferences()
+        preferences.quietHoursStartMinutes = 21 * 60 + 30
+        preferences.quietHoursEndMinutes = 6 * 60 + 15
+        context.insert(preferences)
+        try context.save()
+        let viewModel = DataPrivacyViewModel()
+        viewModel.configure(modelContext: context)
+
+        let export = try await viewModel.generateExportData()
+
+        let exported = try #require(export["user_preferences"] as? [String: Any])
+        #expect(exported["quiet_hours_start"] as? String == "21:30")
+        #expect(exported["quiet_hours_end"] as? String == "06:15")
+        #expect(exported["quiet_hours_enabled"] as? Bool == true)
+    }
+
+    @Test("Export still writes quiet hours for a row that has no minutes yet")
+    func exportWritesLegacyQuietHours() async throws {
+        let context = try makeInMemoryContext()
+        let preferences = UserPreferences()
+        preferences.quietHoursStartMinutes = nil
+        preferences.quietHoursEndMinutes = nil
+        preferences.quietHoursStart = try #require(Calendar.current.date(from: DateComponents(hour: 21, minute: 30)))
+        preferences.quietHoursEnd = try #require(Calendar.current.date(from: DateComponents(hour: 6, minute: 15)))
+        context.insert(preferences)
+        try context.save()
+        let viewModel = DataPrivacyViewModel()
+        viewModel.configure(modelContext: context)
+
+        let export = try await viewModel.generateExportData()
+
+        let exported = try #require(export["user_preferences"] as? [String: Any])
+        #expect(exported["quiet_hours_start"] as? String == "21:30")
+        #expect(exported["quiet_hours_end"] as? String == "06:15")
+    }
+
     @Test("Privacy coverage lists match the app SwiftData schema")
     func privacyCoverageListsMatchSchema() {
         #expect(DataPrivacyViewModel.privacyDeletedModelTypeNames == SunHatModelSchema.modelTypeNames)
