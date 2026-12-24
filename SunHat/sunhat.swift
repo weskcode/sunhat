@@ -67,9 +67,10 @@ struct SunHatApp: App {
             return try ModelContainer(for: schema, configurations: [modelConfiguration])
         } catch {
             StoreRecoveryState.shared.reportPersistentStoreFailure(error)
-            Self.quarantineSharedStore()
 
             do {
+                // A new store must never open beside files the old one still needs.
+                try Self.quarantineSharedStore()
                 return try ModelContainer(for: schema, configurations: [modelConfiguration])
             } catch {
                 StoreRecoveryState.shared.reportRecoveryFailure(error)
@@ -131,7 +132,7 @@ struct SunHatApp: App {
         )
     }
 
-    private static func quarantineSharedStore() {
+    private static func quarantineSharedStore() throws {
         guard let appGroupURL = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: "group.org.wesley.sunhat"
         ) else {
@@ -146,28 +147,51 @@ struct SunHatApp: App {
             .appendingPathComponent("Store Recovery", isDirectory: true)
             .appendingPathComponent(Date().formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)), isDirectory: true)
 
-        do {
-            try FileManager.default.createDirectory(at: quarantineURL, withIntermediateDirectories: true)
-            let storeFiles = try FileManager.default.contentsOfDirectory(
-                at: applicationSupportURL,
-                includingPropertiesForKeys: nil
-            )
-            .filter { url in
-                let name = url.lastPathComponent
-                return name.hasSuffix(".store") ||
-                    name.hasSuffix(".sqlite") ||
-                    name.hasSuffix(".sqlite-shm") ||
-                    name.hasSuffix(".sqlite-wal")
-            }
+        try moveStoreFiles(from: applicationSupportURL, to: quarantineURL)
+    }
 
+    /// Moves each store with its write-ahead log, which holds the newest saves,
+    /// and its hidden `_SUPPORT` folder, which holds externally stored data.
+    /// If a move fails, puts back every file already moved, then throws.
+    static func moveStoreFiles(from directory: URL, to quarantineURL: URL) throws {
+        try FileManager.default.createDirectory(at: quarantineURL, withIntermediateDirectories: true)
+        let storeFiles = try FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil
+        )
+        .filter { url in
+            let name = url.lastPathComponent
+            return name.hasSuffix(".store") ||
+                name.hasSuffix(".store-shm") ||
+                name.hasSuffix(".store-wal") ||
+                name.hasSuffix(".sqlite") ||
+                name.hasSuffix(".sqlite-shm") ||
+                name.hasSuffix(".sqlite-wal") ||
+                (name.hasPrefix(".") && name.hasSuffix("_SUPPORT"))
+        }
+
+        var movedFiles: [URL] = []
+        do {
             for url in storeFiles {
                 try FileManager.default.moveItem(
                     at: url,
                     to: quarantineURL.appendingPathComponent(url.lastPathComponent)
                 )
+                movedFiles.append(url)
             }
         } catch {
-            StoreRecoveryState.shared.reportQuarantineFailure(error)
+            for url in movedFiles.reversed() {
+                do {
+                    try FileManager.default.moveItem(
+                        at: quarantineURL.appendingPathComponent(url.lastPathComponent),
+                        to: url
+                    )
+                } catch {
+                    Logger(subsystem: "org.wesley.sunhat", category: "StoreRecovery")
+                        .error("Could not put back \(url.lastPathComponent, privacy: .public): \(error.localizedDescription)")
+                }
+            }
+            throw error
         }
     }
 
@@ -285,10 +309,6 @@ final class StoreRecoveryState: ObservableObject {
             recoveryMessage = message
             level = .inMemoryFallback
         }
-    }
-
-    nonisolated func reportQuarantineFailure(_ error: Error) {
-        logger.error("Failed to quarantine persistent store: \(error.localizedDescription)")
     }
 
     /// Restores normal operation. Production code never calls this, since
