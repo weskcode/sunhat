@@ -110,6 +110,25 @@ struct DashboardViewModelTests {
         #expect(needsRefresh(nil, "gps", "gps"))
     }
 
+    @Test("A fetch for another place does not change when Home was last updated")
+    func otherFetchesLeaveHomeUpdateTime() async throws {
+        let service = WeatherService.shared
+        let original = (service.lastUpdateTime, service.connectionStatus)
+        defer { (service.lastUpdateTime, service.connectionStatus) = original }
+        let home = DashboardViewModel(locationManager: UnavailableDashboardLocation())
+        try await Task.sleep(for: .milliseconds(50))
+        let homeUpdate = Date().addingTimeInterval(-3600)
+        home.lastUpdateTime = homeUpdate
+        home.connectionStatus = .disconnected
+
+        service.lastUpdateTime = Date()
+        service.connectionStatus = .connected
+        try await Task.sleep(for: .milliseconds(100))
+
+        #expect(home.lastUpdateTime == homeUpdate)
+        #expect(home.connectionStatus == .disconnected)
+    }
+
     @Test("Location source names the manual city by coordinates and otherwise the device")
     func locationSourceFromPreferences() {
         let preferences = UserPreferences()

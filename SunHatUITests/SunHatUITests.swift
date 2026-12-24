@@ -14,9 +14,7 @@ final class SunHatUITests: XCTestCase {
 
     @MainActor
     private func launchApp() -> XCUIApplication {
-        let app = XCUIApplication()
-        app.launch()
-        return app
+        XCUIApplication.launchedToHome()
     }
 
     // MARK: - App Launch Tests
@@ -111,22 +109,13 @@ final class SunHatUITests: XCTestCase {
     @MainActor
     func testOpenReminderCreationSheet() throws {
         let app = launchApp()
-        // Look for the create/FAB button on the dashboard
-        let createButton = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Create'")).firstMatch
-        let fabButton = app.buttons.matching(identifier: "QuickCreateFAB").firstMatch
+        app.tabBars.buttons["New Task"].tap()
 
-        let button = createButton.exists ? createButton : fabButton
+        let sheetTitle = app.navigationBars["New Task"]
+        XCTAssertTrue(sheetTitle.waitForExistence(timeout: 5), "Creation sheet should open")
 
-        if button.exists {
-            button.tap()
-
-            // Verify the creation sheet appears with a close button
-            let closeButton = app.buttons["Close"]
-            XCTAssertTrue(closeButton.waitForExistence(timeout: 3), "Close button should appear in creation sheet")
-
-            // Dismiss
-            closeButton.tap()
-        }
+        sheetTitle.buttons["Cancel"].tap()
+        XCTAssertTrue(sheetTitle.waitForNonExistence(timeout: 5), "Cancel should close the creation sheet")
     }
 
     // MARK: - Performance Tests
@@ -134,7 +123,7 @@ final class SunHatUITests: XCTestCase {
     @MainActor
     func testLaunchPerformance() throws {
         measure(metrics: [XCTApplicationLaunchMetric()]) {
-            XCUIApplication().launch()
+            XCUIApplication.pastOnboarding().launch()
         }
     }
 }

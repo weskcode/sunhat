@@ -92,7 +92,6 @@ final class WeatherViewModel: ObservableObject {
         self.locationManager = locationManager
 
         Task { @MainActor in
-            bindService()
             weatherModelActor = await WeatherModelActor.makeOffMain(modelContainer: modelContainer)
             await loadAllData(forceRefresh: false)
         }
@@ -112,10 +111,6 @@ final class WeatherViewModel: ObservableObject {
         self.weatherModelActor = nil
         self.weatherService = weatherService
         self.locationManager = locationManager
-
-        Task { @MainActor in
-            bindService()
-        }
     }
 
     /// Supplies the real (shared, app-group) model container and kicks off the first load.
@@ -127,13 +122,6 @@ final class WeatherViewModel: ObservableObject {
             weatherModelActor = await WeatherModelActor.makeOffMain(modelContainer: modelContainer)
             await loadAllData(forceRefresh: false)
         }
-    }
-
-    // MARK: - Service Bindings
-    private func bindService() {
-        weatherService.lastUpdateTimePublisher
-            .receive(on: DispatchQueue.main)
-            .assign(to: &$lastUpdateTime)
     }
 
     // MARK: - Public
@@ -153,6 +141,7 @@ final class WeatherViewModel: ObservableObject {
     func updateSelectedLocation(_ location: ReminderLocation) async {
         selectedLocation = location
         hasWeatherData = false
+        lastUpdateTime = nil
         highTemperature = nil
         lowTemperature = nil
         hourlyForecast = []
@@ -219,6 +208,7 @@ final class WeatherViewModel: ObservableObject {
         weatherCondition = data.weatherCondition
         backdropPalette = WeatherBackdropPalette.palette(for: data)
         hasWeatherData = true
+        lastUpdateTime = data.timestamp
         weatherDescription = data.weatherDescription.isEmpty
             ? data.weatherCondition.displayName
             : data.weatherDescription
