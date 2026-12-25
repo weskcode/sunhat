@@ -344,6 +344,9 @@ final class DataPrivacyViewModel {
     }
     
     private func deleteAllData(from context: ModelContext) async throws {
+        // First, so a failure here leaves the reminders and their notifications in step.
+        try context.deleteWeatherHistory()
+
         // Delete all reminders
         let reminderDescriptor = FetchDescriptor<WeatherReminder>()
         let reminders = try context.fetch(reminderDescriptor)
@@ -359,27 +362,11 @@ final class DataPrivacyViewModel {
             context.delete(condition)
         }
 
-        // Delete forecast days explicitly for the same reason (orphans are not covered
-        // by the WeatherData cascade).
-        let forecastDescriptor = FetchDescriptor<ForecastDay>()
-        let forecastDays = try context.fetch(forecastDescriptor)
-        for forecastDay in forecastDays {
-            context.delete(forecastDay)
-        }
-
-
         // Delete all locations
         let locationDescriptor = FetchDescriptor<LocationData>()
         let locations = try context.fetch(locationDescriptor)
         for location in locations {
             context.delete(location)
-        }
-        
-        // Delete all weather data
-        let weatherDescriptor = FetchDescriptor<WeatherData>()
-        let weatherRecords = try context.fetch(weatherDescriptor)
-        for record in weatherRecords {
-            context.delete(record)
         }
         
         // Delete user preferences

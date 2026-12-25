@@ -57,25 +57,13 @@ actor WeatherHistoryStore {
     /// Deletes samples older than `cutoff`, with their forecast children.
     @discardableResult
     func cleanup(olderThan cutoff: Date) throws -> Int {
-        let descriptor = FetchDescriptor<WeatherData>(
-            predicate: #Predicate { $0.timestamp < cutoff }
-        )
-        let oldEntries = try modelContext.fetch(descriptor)
-        guard !oldEntries.isEmpty else { return 0 }
-        for entry in oldEntries {
-            delete(entry)
-        }
-        try modelContext.save()
-        return oldEntries.count
+        try modelContext.deleteWeatherHistory(olderThan: cutoff)
     }
 
     /// Deletes every sample and rejects later writes from fetches older than `generation`.
     func removeAll(generation: Int) throws {
         minimumGeneration = max(minimumGeneration, generation)
-        for entry in try modelContext.fetch(FetchDescriptor<WeatherData>()) {
-            delete(entry)
-        }
-        try modelContext.save()
+        try modelContext.deleteWeatherHistory()
     }
 
     /// The newest stored sample within 1 km whose age is under `maxAge`, or,
@@ -115,13 +103,6 @@ actor WeatherHistoryStore {
         return nil
     }
 
-    private func delete(_ entry: WeatherData) {
-        for forecast in entry.forecastDays {
-            modelContext.delete(forecast)
-        }
-        modelContext.delete(entry)
-    }
-
     private static func dto(from weather: WeatherData) -> WeatherDataDTO {
         WeatherDataDTO(
             temperature: weather.temperature,
@@ -159,5 +140,37 @@ actor WeatherHistoryStore {
             sunset: weather.sunset,
             windGust: weather.windGust
         )
+    }
+}
+
+nonisolated extension ModelContext {
+    /// Deletes the samples older than `cutoff`, or every sample when it is nil,
+    /// then every forecast row that has no sample. Returns the number of samples removed.
+    @discardableResult
+    func deleteWeatherHistory(olderThan cutoff: Date? = nil) throws -> Int {
+        let deletesAll = cutoff == nil
+        let limit = cutoff ?? .distantFuture
+
+        // SwiftData refuses to batch-delete a sample that still has a location.
+        let linked = try fetch(FetchDescriptor<WeatherData>(
+            predicate: #Predicate { $0.location?.id != nil && (deletesAll || $0.timestamp < limit) }
+        ))
+        for sample in linked {
+            for forecast in sample.forecastDays {
+                delete(forecast)
+            }
+            delete(sample)
+        }
+        try save()
+
+        let expired = #Predicate<WeatherData> { deletesAll || $0.timestamp < limit }
+        let expiredCount = try fetchCount(FetchDescriptor(predicate: expired))
+        if expiredCount > 0 {
+            try delete(model: WeatherData.self, where: expired)
+        }
+        // Runs every time: a run that stopped after the samples leaves their forecasts behind.
+        try delete(model: ForecastDay.self, where: #Predicate { $0.weatherData == nil })
+        try save()
+        return linked.count + expiredCount
     }
 }
