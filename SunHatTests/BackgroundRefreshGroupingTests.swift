@@ -100,7 +100,8 @@ struct BackgroundRefreshGroupingTests {
 
         #expect(await evaluateAll().count == 6)
         #expect(await provider.requested.count == 3)
-        #expect(try sampleCoordinates() == [[-33.87, 151.21], [51.48, 0]])
+        // -0.00 and 0.00 are two requests for one stored place, and their saves can land out of order
+        #expect(Set(try sampleCoordinates()) == [[-33.87, 151.21], [51.48, 0]])
     }
 
     @Test("Distinct places are all fetched, and each keeps one rounded history sample")
@@ -130,7 +131,7 @@ struct BackgroundRefreshGroupingTests {
         #expect(await cache.dto(for: CLLocation(latitude: 30, longitude: -80), maxAge: 600) == nil)
     }
 
-    @Test("A cancelled refresh stops its one request and saves nothing")
+    @Test("A cancelled refresh stops its one request and saves nothing", .timeLimit(.minutes(1)))
     func cancelledRefreshSavesNothing() async throws {
         await provider.setLatency(.seconds(60))
         try addReminders(at: sameTownFixes(20))
