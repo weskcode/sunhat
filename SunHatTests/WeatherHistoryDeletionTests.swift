@@ -103,7 +103,6 @@ struct WeatherHistoryDeletionTests {
     func failedDeleteAllCanBeRetried() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("history.store")
         let container = try makeContainer(url: url)
         let context = container.mainContext
@@ -131,6 +130,24 @@ struct WeatherHistoryDeletionTests {
         #expect(try reader.fetchCount(FetchDescriptor<WeatherReminder>()) == 0)
         #expect(try reader.fetchCount(FetchDescriptor<WeatherData>()) == 0)
         #expect(try reader.fetchCount(FetchDescriptor<ForecastDay>()) == 0)
+    }
+
+    @Test("A delete-all that fails after marking the reminders leaves no pending delete behind")
+    func failedDeleteAllRollsBack() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).store")
+        let container = try makeContainer(url: url)
+        let context = container.mainContext
+        context.insert(WeatherReminder(title: "Water plants"))
+        try context.save()
+        let viewModel = makeViewModel(context: context, cleaner: CountingPrivacyCleaner())
+
+        try execute("ALTER TABLE ZLOCATIONHISTORY RENAME TO ZBLOCKED", at: url)
+        await viewModel.deleteAllUserData()
+
+        #expect(viewModel.errorMessage?.isEmpty == false)
+        #expect(!context.hasChanges)
+        try context.save()
+        #expect(try ModelContext(container).fetchCount(FetchDescriptor<WeatherReminder>()) == 1)
     }
 
     private func makeContainer(url: URL? = nil) throws -> ModelContainer {

@@ -175,6 +175,8 @@ final class DataPrivacyViewModel {
             statusMessage = String(localized: "All data has been successfully deleted", comment: "Data & Privacy screen confirmation after delete-all completes")
 
         } catch {
+            // Otherwise a later save could commit deletes that the user was told had failed.
+            modelContext?.rollback()
             errorMessage = String(localized: "Failed to delete data: \(error.localizedDescription)", comment: "Data & Privacy screen error")
         }
 
