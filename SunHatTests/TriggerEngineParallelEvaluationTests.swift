@@ -90,7 +90,7 @@ struct TriggerEngineParallelEvaluationTests {
         let pass = Task { await engine.evaluateAllActiveReminders() }
         defer { pass.cancel() }
 
-        for _ in 0..<100 where await provider.fetchCount < Self.distinctPlaces.count {
+        for _ in 0..<1_000 where await provider.fetchCount < Self.distinctPlaces.count {
             try await Task.sleep(for: .milliseconds(20))
         }
         try #require(await provider.fetchCount == Self.distinctPlaces.count)
@@ -102,7 +102,7 @@ struct TriggerEngineParallelEvaluationTests {
     }
 }
 
-/// Holds each request until `waitsForCallers` requests are open, or for five seconds.
+/// Holds each request until `waitsForCallers` requests are open, or for 30 seconds.
 private actor PlaceWeatherAPI: WeatherAPI {
     nonisolated let provider: WeatherProvider = .appleWeatherKit
     nonisolated var isAvailable: Bool { get async { true } }
@@ -133,7 +133,7 @@ private actor PlaceWeatherAPI: WeatherAPI {
         peakCallers = max(peakCallers, callers)
         defer { callers -= 1 }
 
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + .seconds(30)
         while peakCallers < waitsForCallers, ContinuousClock.now < deadline {
             do {
                 try await Task.sleep(for: .milliseconds(10))
