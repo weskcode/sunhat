@@ -41,7 +41,7 @@ actor WeatherResponseCache {
         entries.removeAll()
     }
 
-    private static func key(for location: CLLocation) -> String {
+    nonisolated static func key(for location: CLLocation) -> String {
         String(format: "%.2f,%.2f", location.coordinate.latitude, location.coordinate.longitude)
     }
 }

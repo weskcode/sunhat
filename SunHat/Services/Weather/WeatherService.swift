@@ -293,7 +293,7 @@ class WeatherServiceActor {
     }
 
     private func recentWeatherKey(for location: CLLocation) -> String {
-        String(format: "%.2f,%.2f", location.coordinate.latitude, location.coordinate.longitude)
+        WeatherResponseCache.key(for: location)
     }
 
     func getCachedWeatherData(for location: CLLocation, allowExpired: Bool = false) async -> WeatherData? {
@@ -419,11 +419,12 @@ class WeatherServiceActor {
         logger.info("Handling background weather refresh")
 
         logger.debug("Fetching active reminders")
-        let descriptor = FetchDescriptor<WeatherReminder>(
+        var descriptor = FetchDescriptor<WeatherReminder>(
             predicate: #Predicate { reminder in
                 reminder.isActive && !reminder.isCompleted && !reminder.isPaused && reminder.location?.id != nil
             }
         )
+        descriptor.relationshipKeyPathsForPrefetching = [\.location]
 
         let activeReminders: [WeatherReminder]
         do {
@@ -435,10 +436,10 @@ class WeatherServiceActor {
 
         logger.debug("Found \(activeReminders.count) active reminders to refresh")
 
-        // Group reminders by location to avoid duplicate requests
+        // Evaluation reads the shared cache by this key, so one response serves the whole group
         let locationGroups = Dictionary(grouping: activeReminders) { reminder in
             guard let location = reminder.location else { return "unknown" }
-            return "\(location.latitude),\(location.longitude)"
+            return WeatherResponseCache.key(for: location.clLocation)
         }
 
         // Convert location groups to coordinates
