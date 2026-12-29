@@ -150,18 +150,20 @@ do {
             return []
         }
 
-        let dateRangeDescriptor = FetchDescriptor<WeatherData>(
+        let box = Self.boundingBox(around: location.coordinate)
+        let minLatitude = box.latitude.lowerBound, maxLatitude = box.latitude.upperBound
+        let minLongitude = box.longitude.lowerBound, maxLongitude = box.longitude.upperBound
+        let nearbyDescriptor = FetchDescriptor<WeatherData>(
             predicate: #Predicate { weatherData in
-                weatherData.timestamp >= startDate && weatherData.timestamp <= endDate
+                weatherData.timestamp >= startDate && weatherData.timestamp <= endDate &&
+                weatherData.locationLatitude >= minLatitude && weatherData.locationLatitude <= maxLatitude &&
+                weatherData.locationLongitude >= minLongitude && weatherData.locationLongitude <= maxLongitude
             },
             sortBy: [SortDescriptor(\.timestamp, order: .forward)]
         )
 
-        let weatherDataInRange = try modelContext.fetch(dateRangeDescriptor)
-
-        // Filter location in memory to keep the SwiftData predicate simple and
-        // avoid broad store scans across unrelated historical ranges.
-        let filteredData = weatherDataInRange.filter { weatherData in
+        // The box corners reach past 1 km, so the exact distance still decides.
+        let filteredData = try modelContext.fetch(nearbyDescriptor).filter { weatherData in
             CLLocation(latitude: weatherData.locationLatitude, longitude: weatherData.locationLongitude)
                 .distance(from: location) <= 1_000
         }
@@ -175,16 +177,37 @@ do {
         return transfers
     }
 
+    /// Degree limits that contain every point within 1 km of `center`.
+    private nonisolated static func boundingBox(
+        around center: CLLocationCoordinate2D
+    ) -> (latitude: ClosedRange<Double>, longitude: ClosedRange<Double>) {
+        let unlimited = -Double.greatestFiniteMagnitude...Double.greatestFiniteMagnitude
+        guard CLLocationCoordinate2DIsValid(center) else { return (unlimited, unlimited) }
+
+        // 0.01° of latitude is at least 1.1 km everywhere on Earth.
+        let margin = 0.01
+        let latitude = (center.latitude - margin)...(center.latitude + margin)
+
+        // Meridians converge toward the poles, so size the width at the box edge nearest a pole.
+        let highestLatitude = abs(center.latitude) + margin
+        guard highestLatitude < 89 else { return (latitude, unlimited) }
+        let longitudeMargin = margin / cos(highestLatitude * .pi / 180)
+        let longitude = (center.longitude - longitudeMargin)...(center.longitude + longitudeMargin)
+        guard longitude.lowerBound > -180, longitude.upperBound < 180 else { return (latitude, unlimited) }
+        return (latitude, longitude)
+    }
+
     /// Fetches evaluation data for all active reminders
     func fetchActiveRemindersData() async throws -> [ReminderEvaluationData] {
         logger.debug("Fetching evaluation data for all active reminders")
         
         // Fetch all active reminders
-        let descriptor = FetchDescriptor<WeatherReminder>(
+        var descriptor = FetchDescriptor<WeatherReminder>(
             predicate: #Predicate { reminder in
                 reminder.isActive && !reminder.isCompleted && !reminder.isPaused
             }
         )
+        descriptor.relationshipKeyPathsForPrefetching = [\.triggerCondition, \.location]
         
         // The predicate covers the cheap flags; isCurrentlyActive additionally
         // excludes snoozed, not-yet-started, expired, and max-trigger reminders
@@ -385,12 +408,13 @@ do {
         logger.debug("Fetching active reminders for display")
 
         // Fetch all active reminders
-        let descriptor = FetchDescriptor<WeatherReminder>(
+        var descriptor = FetchDescriptor<WeatherReminder>(
             predicate: #Predicate { reminder in
                 reminder.isActive && !reminder.isCompleted && !reminder.isPaused
             },
             sortBy: [SortDescriptor(\.createdDate, order: .reverse)]
         )
+        descriptor.relationshipKeyPathsForPrefetching = [\.triggerCondition, \.location]
 
         let reminders = try modelContext.fetch(descriptor)
 

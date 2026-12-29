@@ -149,23 +149,21 @@ actor TriggerEngine {
             let reminderData = try await modelActor.fetchActiveRemindersData()
             logger.debug("Found \(reminderData.count) active reminders to evaluate")
             
-            // Group reminders by location to optimize weather data fetching
-            let locationGroups = Dictionary(grouping: reminderData) { data in
-                "\(data.clLocation.coordinate.latitude),\(data.clLocation.coordinate.longitude)"
-            }
+            // Same key as the response cache, so reminders in one place never race for the same response
+            let places = Dictionary(grouping: reminderData) { WeatherResponseCache.key(for: $0.clLocation) }
             
-            var allResults: [TriggerEvaluationResult] = []
-            
-            // Evaluate each location group
-            for (_, dataList) in locationGroups {
-                guard let firstData = dataList.first else {
-                    continue
+            let resultsByReminder = await withTaskGroup(of: [TriggerEvaluationResult].self) { group in
+                for dataList in places.values {
+                    guard let location = dataList.first?.clLocation else { continue }
+                    group.addTask { await self.evaluateRemindersForLocation(dataList, at: location) }
                 }
-                
-                let location = firstData.clLocation
-                let results = await evaluateRemindersForLocation(dataList, at: location)
-                allResults.append(contentsOf: results)
+                var results: [UUID: TriggerEvaluationResult] = [:]
+                for await placeResults in group {
+                    for result in placeResults { results[result.reminderId] = result }
+                }
+                return results
             }
+            let allResults = reminderData.compactMap { resultsByReminder[$0.reminderId] }
             
             // Update performance metrics
             let duration = Date().timeIntervalSince(startTime)
@@ -199,18 +197,20 @@ actor TriggerEngine {
         }
     }
     
+    /// Fetches once at `location`, then evaluates each reminder at its own coordinates.
     func evaluateRemindersForLocation(_ reminderDataList: [ReminderEvaluationData], at location: CLLocation) async -> [TriggerEvaluationResult] {
         do {
-            let weatherTransfer = try await fetchWeatherTransfer(for: location)
+            let response = try await fetchWeatherDTO(for: location)
             
             var results: [TriggerEvaluationResult] = []
             
             for reminderData in reminderDataList {
+                let reminderLocation = reminderData.clLocation
                 if let result = await evaluateCondition(
                     reminderData.triggerCondition, 
                     for: reminderData.reminderId, 
-                    at: location, 
-                    with: weatherTransfer
+                    at: reminderLocation, 
+                    with: makeWeatherTransfer(from: response, at: reminderLocation)
                 ) {
                     results.append(result)
                 }
@@ -311,7 +311,14 @@ actor TriggerEngine {
     }
 
     private func fetchWeatherTransfer(for location: CLLocation) async throws -> WeatherDataTransfer {
-        let (weatherData, fetchedAt) = try await fetchWeatherDTO(for: location)
+        makeWeatherTransfer(from: try await fetchWeatherDTO(for: location), at: location)
+    }
+
+    private func makeWeatherTransfer(
+        from response: (dto: WeatherDataDTO, fetchedAt: Date),
+        at location: CLLocation
+    ) -> WeatherDataTransfer {
+        let (weatherData, fetchedAt) = response
         return WeatherDataTransfer(
             timestamp: fetchedAt,
             temperature: weatherData.temperature,
