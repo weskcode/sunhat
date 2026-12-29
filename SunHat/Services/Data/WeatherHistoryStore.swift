@@ -57,13 +57,24 @@ actor WeatherHistoryStore {
     /// Deletes samples older than `cutoff`, with their forecast children.
     @discardableResult
     func cleanup(olderThan cutoff: Date) throws -> Int {
-        try modelContext.deleteWeatherHistory(olderThan: cutoff)
+        try deleteHistory(olderThan: cutoff)
     }
 
     /// Deletes every sample and rejects later writes from fetches older than `generation`.
     func removeAll(generation: Int) throws {
         minimumGeneration = max(minimumGeneration, generation)
-        try modelContext.deleteWeatherHistory()
+        try deleteHistory()
+    }
+
+    @discardableResult
+    private func deleteHistory(olderThan cutoff: Date? = nil) throws -> Int {
+        do {
+            return try modelContext.deleteWeatherHistory(olderThan: cutoff)
+        } catch {
+            // Otherwise the next recorded sample would commit the deletes that failed here.
+            modelContext.rollback()
+            throw error
+        }
     }
 
     /// The newest stored sample within 1 km whose age is under `maxAge`, or,

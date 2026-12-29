@@ -150,6 +150,80 @@ struct WeatherHistoryDeletionTests {
         #expect(try ModelContext(container).fetchCount(FetchDescriptor<WeatherReminder>()) == 1)
     }
 
+    @Test("A failure after the delete is saved keeps what another task added meanwhile")
+    func lateFailureKeepsUnrelatedChanges() async throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        context.insert(WeatherReminder(title: "Water plants"))
+        try context.save()
+        let added = LocationData(latitude: 40.71, longitude: -74.01, city: "New York")
+        let cleaner = CountingPrivacyCleaner {
+            context.insert(added)
+            throw CocoaError(.featureUnsupported)
+        }
+        let viewModel = makeViewModel(context: context, cleaner: cleaner)
+
+        await viewModel.deleteAllUserData()
+        try context.save()
+
+        #expect(viewModel.errorMessage?.isEmpty == false)
+        let reader = ModelContext(container)
+        #expect(try reader.fetch(FetchDescriptor<LocationData>()).map(\.city) == ["New York"])
+        #expect(try reader.fetchCount(FetchDescriptor<WeatherReminder>()) == 0)
+    }
+
+    @Test("A failed cleanup leaves no delete for the next recorded sample to commit")
+    func failedCleanupIsNotCommittedLater() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).store")
+        let container = try makeContainer(url: url)
+        let context = container.mainContext
+        let place = LocationData(latitude: 40.71, longitude: -74.01, city: "New York")
+        context.insert(place)
+        insertSample(daysAgo: 40, location: place, in: context)
+        try context.save()
+        let store = await makeStore(container)
+
+        // A missing table makes the save throw. RAISE(ABORT) makes Core Data stop the process.
+        try execute("CREATE TRIGGER block_samples BEFORE DELETE ON ZWEATHERDATA BEGIN INSERT INTO MISSING VALUES (1); END", at: url)
+        await #expect(throws: (any Error).self) { try await store.cleanup(olderThan: cutoff) }
+        try execute("DROP TRIGGER block_samples", at: url)
+        let sample = WeatherDataDTO(
+            temperature: 72, feelsLike: 74, humidity: 60, dewPoint: 55,
+            pressure: 30, visibility: 10, uvIndex: 5, cloudCover: 30,
+            windSpeed: 10, windDirection: 180, precipitationAmount: 0,
+            precipitationType: .none, weatherCondition: .clear,
+            dataSource: .appleWeatherKit, accuracy: .high, forecast: []
+        )
+        let recorded = try await store.recordSample(
+            sample, id: UUID(), latitude: 10, longitude: 10, at: Date(), dedupeInterval: 60, generation: 0
+        )
+
+        #expect(recorded)
+        #expect(try ModelContext(container).fetchCount(FetchDescriptor<WeatherData>()) == 2)
+    }
+
+    @Test("A context that already loaded the history sees it gone after the store removes it")
+    func loadedContextSeesRemoval() async throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let place = LocationData(latitude: 40.71, longitude: -74.01, city: "New York")
+        context.insert(place)
+        insertSample(daysAgo: 1, in: context)
+        insertSample(daysAgo: 2, location: place, in: context)
+        try context.save()
+        let loaded = try context.fetch(FetchDescriptor<WeatherData>())
+        try #require(loaded.count == 2)
+
+        try await makeStore(container).removeAll(generation: 1)
+
+        #expect(try context.fetch(FetchDescriptor<WeatherData>()).isEmpty)
+        #expect(try context.fetch(FetchDescriptor<ForecastDay>()).isEmpty)
+        place.city = "Boston"
+        try context.save()
+        #expect(try ModelContext(container).fetchCount(FetchDescriptor<WeatherData>()) == 0)
+        withExtendedLifetime(loaded) {}
+    }
+
     private func makeContainer(url: URL? = nil) throws -> ModelContainer {
         let schema = SunHatModelSchema.schema
         let configuration = url.map { ModelConfiguration(schema: schema, url: $0, cloudKitDatabase: .none) }
@@ -195,8 +269,16 @@ struct WeatherHistoryDeletionTests {
 @MainActor
 private final class CountingPrivacyCleaner: NotificationDataClearing, PrivacyRuntimeDataClearing {
     private(set) var clearCount = 0
+    private let onClearNotifications: () throws -> Void
 
-    func clearAllNotificationData() async throws { clearCount += 1 }
+    init(onClearNotifications: @escaping () throws -> Void = {}) {
+        self.onClearNotifications = onClearNotifications
+    }
+
+    func clearAllNotificationData() async throws {
+        clearCount += 1
+        try onClearNotifications()
+    }
     func clearPrivacyRuntimeData() async { clearCount += 1 }
 }
 

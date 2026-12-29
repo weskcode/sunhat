@@ -167,7 +167,13 @@ final class DataPrivacyViewModel {
             }
 
             // Delete all data types
-            try await deleteAllData(from: context)
+            do {
+                try await deleteAllData(from: context)
+            } catch {
+                // Otherwise a later save could commit deletes that the user was told had failed.
+                context.rollback()
+                throw error
+            }
 
             // Reset app to initial state
             try await resetAppState()
@@ -175,8 +181,6 @@ final class DataPrivacyViewModel {
             statusMessage = String(localized: "All data has been successfully deleted", comment: "Data & Privacy screen confirmation after delete-all completes")
 
         } catch {
-            // Otherwise a later save could commit deletes that the user was told had failed.
-            modelContext?.rollback()
             errorMessage = String(localized: "Failed to delete data: \(error.localizedDescription)", comment: "Data & Privacy screen error")
         }
 
