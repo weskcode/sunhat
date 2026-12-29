@@ -183,23 +183,90 @@ struct WeatherHistoryDeletionTests {
         try context.save()
         let store = await makeStore(container)
 
-        // A missing table makes the save throw. RAISE(ABORT) makes Core Data stop the process.
-        try execute("CREATE TRIGGER block_samples BEFORE DELETE ON ZWEATHERDATA BEGIN INSERT INTO MISSING VALUES (1); END", at: url)
+        try execute(failingTrigger("DELETE ON ZWEATHERDATA"), at: url)
         await #expect(throws: (any Error).self) { try await store.cleanup(olderThan: cutoff) }
-        try execute("DROP TRIGGER block_samples", at: url)
-        let sample = WeatherDataDTO(
-            temperature: 72, feelsLike: 74, humidity: 60, dewPoint: 55,
-            pressure: 30, visibility: 10, uvIndex: 5, cloudCover: 30,
-            windSpeed: 10, windDirection: 180, precipitationAmount: 0,
-            precipitationType: .none, weatherCondition: .clear,
-            dataSource: .appleWeatherKit, accuracy: .high, forecast: []
-        )
-        let recorded = try await store.recordSample(
-            sample, id: UUID(), latitude: 10, longitude: 10, at: Date(), dedupeInterval: 60, generation: 0
-        )
+        try execute("DROP TRIGGER fail_write", at: url)
+        let recorded = try await recordSample(latitude: 10, in: store)
 
         #expect(recorded)
         #expect(try ModelContext(container).fetchCount(FetchDescriptor<WeatherData>()) == 2)
+    }
+
+    @Test("A sample that failed to save is not stored by a later save")
+    func failedSampleIsNotCommittedLater() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).store")
+        let container = try makeContainer(url: url)
+        let store = await makeStore(container)
+
+        try execute(failingTrigger("INSERT ON ZWEATHERDATA"), at: url)
+        await #expect(throws: (any Error).self) { try await recordSample(latitude: 10, in: store) }
+        try execute("DROP TRIGGER fail_write", at: url)
+        try await recordSample(latitude: 20, in: store)
+
+        #expect(try ModelContext(container).fetch(FetchDescriptor<WeatherData>()).map(\.locationLatitude) == [20])
+    }
+
+    @Test("A failed delete-all keeps an edit that was not saved when it started")
+    func failedDeleteAllKeepsPendingEdit() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).store")
+        let container = try makeContainer(url: url)
+        let context = container.mainContext
+        context.autosaveEnabled = false
+        let place = LocationData(latitude: 40.71, longitude: -74.01, city: "New York")
+        context.insert(place)
+        insertSample(daysAgo: 1, location: place, in: context)
+        try context.save()
+        let viewModel = makeViewModel(context: context, cleaner: CountingPrivacyCleaner())
+        context.insert(WeatherReminder(title: "Water plants"))
+
+        try execute(failingTrigger("DELETE ON ZWEATHERDATA"), at: url)
+        await viewModel.deleteAllUserData()
+
+        #expect(viewModel.errorMessage?.isEmpty == false)
+        #expect(!context.hasChanges)
+        let reader = ModelContext(container)
+        #expect(try reader.fetch(FetchDescriptor<WeatherReminder>()).map(\.title) == ["Water plants"])
+        #expect(try reader.fetchCount(FetchDescriptor<WeatherData>()) == 1)
+    }
+
+    @Test("Delete-all changes nothing when the edits before it cannot be saved")
+    func unsavablePendingEditStaysPending() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).store")
+        let container = try makeContainer(url: url)
+        let context = container.mainContext
+        context.autosaveEnabled = false
+        insertSample(daysAgo: 1, in: context)
+        try context.save()
+        let viewModel = makeViewModel(context: context, cleaner: CountingPrivacyCleaner())
+        context.insert(WeatherReminder(title: "Water plants"))
+
+        try execute(failingTrigger("INSERT ON ZWEATHERREMINDER"), at: url)
+        await viewModel.deleteAllUserData()
+        try execute("DROP TRIGGER fail_write", at: url)
+
+        #expect(viewModel.errorMessage?.isEmpty == false)
+        try context.save()
+        let reader = ModelContext(container)
+        #expect(try reader.fetchCount(FetchDescriptor<WeatherReminder>()) == 1)
+        #expect(try reader.fetchCount(FetchDescriptor<WeatherData>()) == 1)
+    }
+
+    @Test("Cleanup keeps a sample that is exactly at the cutoff")
+    func cleanupKeepsSampleAtCutoff() async throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let place = LocationData(latitude: 40.71, longitude: -74.01, city: "New York")
+        context.insert(place)
+        for location in [nil, place] {
+            insertSample(daysAgo: 0, location: location, in: context).timestamp = cutoff
+            insertSample(daysAgo: 0, location: location, in: context).timestamp = cutoff.addingTimeInterval(-1)
+        }
+        try context.save()
+
+        let removed = try await makeStore(container).cleanup(olderThan: cutoff)
+
+        #expect(removed == 2)
+        #expect(try ModelContext(container).fetch(FetchDescriptor<WeatherData>()).map(\.timestamp) == [cutoff, cutoff])
     }
 
     @Test("A context that already loaded the history sees it gone after the store removes it")
@@ -245,6 +312,25 @@ struct WeatherHistoryDeletionTests {
 
     private func makeStore(_ container: ModelContainer) async -> WeatherHistoryStore {
         await Task.detached { WeatherHistoryStore(modelContainer: container) }.value
+    }
+
+    @discardableResult
+    private func recordSample(latitude: Double, in store: WeatherHistoryStore) async throws -> Bool {
+        let sample = WeatherDataDTO(
+            temperature: 72, feelsLike: 74, humidity: 60, dewPoint: 55,
+            pressure: 30, visibility: 10, uvIndex: 5, cloudCover: 30,
+            windSpeed: 10, windDirection: 180, precipitationAmount: 0,
+            precipitationType: .none, weatherCondition: .clear,
+            dataSource: .appleWeatherKit, accuracy: .high, forecast: []
+        )
+        return try await store.recordSample(
+            sample, id: UUID(), latitude: latitude, longitude: 10, at: Date(), dedupeInterval: 60, generation: 0
+        )
+    }
+
+    /// Writes to a missing table, so the save throws. `RAISE(ABORT)` makes Core Data stop the process.
+    private func failingTrigger(_ event: String) -> String {
+        "CREATE TRIGGER fail_write BEFORE \(event) BEGIN INSERT INTO MISSING VALUES (1); END"
     }
 
     @discardableResult

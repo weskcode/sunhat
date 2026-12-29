@@ -166,6 +166,9 @@ final class DataPrivacyViewModel {
                 throw DataPrivacyError.noModelContext
             }
 
+            // The rollback below would also discard edits that are not saved yet.
+            try context.save()
+
             // Delete all data types
             do {
                 try await deleteAllData(from: context)

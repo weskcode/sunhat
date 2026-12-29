@@ -50,7 +50,13 @@ actor WeatherHistoryStore {
         weather.lastUpdated = timestamp
         weather.expiresAt = timestamp.addingTimeInterval(dedupeInterval)
         modelContext.insert(weather)
-        try modelContext.save()
+        do {
+            try modelContext.save()
+        } catch {
+            // Otherwise a later save, even the one in a purge, would store this sample.
+            modelContext.rollback()
+            throw error
+        }
         return true
     }
 
