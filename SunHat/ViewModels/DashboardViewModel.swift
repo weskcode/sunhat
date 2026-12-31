@@ -222,6 +222,7 @@ final class DashboardViewModel: ObservableObject {
             // refreshWeatherData() is already isolated to @MainActor (inherited from the class),
             // so no MainActor.run hop is needed, these assignments are safe as-is.
             updateWeatherData(weatherData)
+            // Not the service's shared update time, which other places also change.
             lastUpdateTime = weatherData.timestamp
             lastFetchedLocationSource = locationSource
             connectionStatus = Date().timeIntervalSince(weatherData.timestamp) < 15 * 60 ? .connected : .disconnected
@@ -264,18 +265,7 @@ final class DashboardViewModel: ObservableObject {
     // MARK: - Private Methods
     
     private func setupBindings() {
-        // Weather service bindings, use RunLoop.main as the Combine scheduler
-        // so Swift 6 can verify we're delivering on the @MainActor thread.
-        weatherService.$lastUpdateTime
-            .receive(on: RunLoop.main)
-            .sink { [weak self] in self?.lastUpdateTime = $0 }
-            .store(in: &cancellables)
-
-        weatherService.$connectionStatus
-            .receive(on: RunLoop.main)
-            .sink { [weak self] in self?.connectionStatus = $0 }
-            .store(in: &cancellables)
-
+        // RunLoop.main lets Swift 6 verify delivery on the @MainActor thread.
         triggerEngineManager.$evaluationResults
             .receive(on: RunLoop.main)
             .sink { [weak self] in self?.reminderEvaluations = $0 }

@@ -12,9 +12,7 @@ struct ManualLocationEntrySheet: View {
     @ObservedObject var viewModel: LocationManagementViewModel
     @Environment(\.dismiss) private var dismiss
 
-    @State private var locationName: String = ""
-    @State private var latitudeText: String = ""
-    @State private var longitudeText: String = ""
+    @State private var draft = ManualLocationDraft()
     @State private var showingError: Bool = false
     @State private var errorMessage: String = ""
 
@@ -92,7 +90,7 @@ struct ManualLocationEntrySheet: View {
 
     private var locationDetailsSection: some View {
         Section("Location Details") {
-            TextField("Location Name", text: $locationName)
+            TextField("Location Name", text: $draft.name)
                 .focused($focusedField, equals: .name)
                 .textContentType(.addressCity)
 
@@ -100,7 +98,7 @@ struct ManualLocationEntrySheet: View {
                 Text("Latitude")
                     .foregroundStyle(.secondary)
                 Spacer()
-                TextField("e.g., 37.7749", text: $latitudeText)
+                TextField("e.g., 37.7749", text: $draft.latitudeText)
                     // Not .decimalPad: it has no minus key, which would make
                     // every southern-hemisphere latitude impossible to type.
                     .keyboardType(.numbersAndPunctuation)
@@ -112,7 +110,7 @@ struct ManualLocationEntrySheet: View {
                 Text("Longitude")
                     .foregroundStyle(.secondary)
                 Spacer()
-                TextField("e.g., -122.4194", text: $longitudeText)
+                TextField("e.g., -122.4194", text: $draft.longitudeText)
                     .keyboardType(.numbersAndPunctuation)
                     .multilineTextAlignment(.trailing)
                     .focused($focusedField, equals: .longitude)
@@ -160,12 +158,12 @@ struct ManualLocationEntrySheet: View {
     }
 
     private var isValidInput: Bool {
-        guard !locationName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard !draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return false
         }
 
-        guard let lat = Self.parseCoordinate(latitudeText),
-              let lon = Self.parseCoordinate(longitudeText),
+        guard let lat = Self.parseCoordinate(draft.latitudeText),
+              let lon = Self.parseCoordinate(draft.longitudeText),
               lat >= -90 && lat <= 90,
               lon >= -180 && lon <= 180 else {
             return false
@@ -177,18 +175,16 @@ struct ManualLocationEntrySheet: View {
     private func useCurrentLocation() {
         guard let location = viewModel.currentLocation else { return }
 
-        latitudeText = String(format: "%.6f", location.coordinate.latitude)
-        longitudeText = String(format: "%.6f", location.coordinate.longitude)
+        draft.useCoordinate(location.coordinate)
 
-        if locationName.isEmpty {
-            locationName = viewModel.currentLocationName
+        Task {
+            guard let name = await LocationDisplayFormatter.placeName(for: location) else { return }
+            draft.applyPlaceName(name, for: location.coordinate)
         }
     }
 
     private func fillExample(name: String, lat: String, lon: String) {
-        locationName = name
-        latitudeText = lat
-        longitudeText = lon
+        draft.fill(name: name, latitude: lat, longitude: lon)
     }
 
     /// Parses a typed coordinate. Users in decimal-comma locales type
@@ -203,8 +199,8 @@ struct ManualLocationEntrySheet: View {
     }
 
     private func saveLocation() {
-        guard let lat = Self.parseCoordinate(latitudeText),
-              let lon = Self.parseCoordinate(longitudeText) else {
+        guard let lat = Self.parseCoordinate(draft.latitudeText),
+              let lon = Self.parseCoordinate(draft.longitudeText) else {
             errorMessage = String(localized: "Please enter valid numeric coordinates.", comment: "Validation error in the manual location entry form")
             showingError = true
             return
@@ -222,7 +218,7 @@ struct ManualLocationEntrySheet: View {
             return
         }
 
-        let trimmedName = locationName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedName = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else {
             errorMessage = String(localized: "Please enter a location name.", comment: "Validation error in the manual location entry form")
             showingError = true
@@ -245,6 +241,41 @@ struct ManualLocationEntrySheet: View {
         ))
 
         dismiss()
+    }
+}
+
+/// The text in the coordinates form. It remembers which name the form filled in,
+/// so "Use Current Location" never keeps the name of an earlier place.
+struct ManualLocationDraft {
+    var name = ""
+    var latitudeText = ""
+    var longitudeText = ""
+    private var filledName: String?
+
+    mutating func fill(name: String, latitude: String, longitude: String) {
+        self.name = name
+        filledName = name
+        latitudeText = latitude
+        longitudeText = longitude
+    }
+
+    /// Clears a name the form filled in, and keeps one the user typed.
+    mutating func useCoordinate(_ coordinate: CLLocationCoordinate2D) {
+        if name == filledName {
+            name = ""
+        }
+        (latitudeText, longitudeText) = Self.text(for: coordinate)
+    }
+
+    /// Ignores a late name when the user has typed one or changed the coordinate.
+    mutating func applyPlaceName(_ placeName: String, for coordinate: CLLocationCoordinate2D) {
+        guard name.isEmpty, (latitudeText, longitudeText) == Self.text(for: coordinate) else { return }
+        name = placeName
+        filledName = placeName
+    }
+
+    private static func text(for coordinate: CLLocationCoordinate2D) -> (String, String) {
+        (String(format: "%.6f", coordinate.latitude), String(format: "%.6f", coordinate.longitude))
     }
 }
 

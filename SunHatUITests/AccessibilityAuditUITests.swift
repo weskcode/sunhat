@@ -23,18 +23,7 @@ final class AccessibilityAuditUITests: XCTestCase {
 
     @MainActor
     private func launchApp() -> XCUIApplication {
-        let app = XCUIApplication()
-        app.launchArguments += [
-            "-hasCompletedOnboarding", "YES",
-            "-hasCreatedFirstReminder", "YES",
-            "-sunhatDisableAdSDK",
-        ]
-        app.launch()
-        XCTAssertTrue(
-            app.tabBars.buttons["Home"].waitForExistence(timeout: 20),
-            "App should reach the main tab bar"
-        )
-        return app
+        XCUIApplication.launchedToHome()
     }
 
     /// Audits the current screen and reports every issue as a test failure
@@ -98,11 +87,8 @@ final class AccessibilityAuditUITests: XCTestCase {
     /// accessibility size — where clipping and truncation actually appear.
     @MainActor
     func testPrimaryScreensAtLargestAccessibilityTextSize() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication.pastOnboarding()
         app.launchArguments += [
-            "-hasCompletedOnboarding", "YES",
-            "-hasCreatedFirstReminder", "YES",
-            "-sunhatDisableAdSDK",
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
         ]
         app.launch()

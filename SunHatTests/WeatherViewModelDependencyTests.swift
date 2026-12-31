@@ -477,6 +477,26 @@ struct WeatherViewModelDependencyTests {
         #expect(viewModel.displayTemperature(viewModel.highTemperature) == "--")
     }
 
+    @Test("The update time is the shown weather's own time and clears when the place changes")
+    func updateTimeFollowsShownWeather() async throws {
+        let data = WeatherData(temperature: 72, feelsLike: 74, humidity: 55)
+        data.timestamp = Date().addingTimeInterval(-3600)
+        let provider = FakeWeatherProvider(weatherData: data)
+        let viewModel = WeatherViewModel(modelContainer: try makeModelContainer(), weatherService: provider, locationManager: FakeLocationManager())
+        try await waitUntil { viewModel.hasWeatherData && !viewModel.isLoading }
+        #expect(viewModel.lastUpdateTime == data.timestamp)
+
+        provider.errorToThrow = URLError(.notConnectedToInternet)
+        await viewModel.updateSelectedLocation(ReminderLocation(
+            coordinate: CLLocationCoordinate2D(latitude: 59.9139, longitude: 10.7522),
+            displayName: "Oslo",
+            fullAddress: "Oslo, Norway",
+            isCurrentLocation: false
+        ))
+        #expect(viewModel.hasWeatherData == false)
+        #expect(viewModel.lastUpdateTime == nil)
+    }
+
     private func makeModelContainer() throws -> ModelContainer {
         let schema = Schema([
             WeatherReminder.self,
@@ -537,7 +557,6 @@ struct WeatherViewModelDependencyTests {
 @MainActor
 private final class FakeWeatherProvider: WeatherProviding {
     @Published private var isLoading = false
-    @Published private var lastUpdateTime: Date?
 
     private let weatherData: WeatherData
     var errorToThrow: (any Error)?
@@ -548,10 +567,6 @@ private final class FakeWeatherProvider: WeatherProviding {
 
     var isLoadingPublisher: AnyPublisher<Bool, Never> {
         $isLoading.eraseToAnyPublisher()
-    }
-
-    var lastUpdateTimePublisher: AnyPublisher<Date?, Never> {
-        $lastUpdateTime.eraseToAnyPublisher()
     }
 
     init(weatherData: WeatherData) {
@@ -567,7 +582,6 @@ private final class FakeWeatherProvider: WeatherProviding {
         if let errorToThrow {
             throw errorToThrow
         }
-        lastUpdateTime = Date()
         return weatherData
     }
 
@@ -585,17 +599,12 @@ private final class FakeWeatherProvider: WeatherProviding {
 
 @MainActor
 private final class LocationDelayWeatherProvider: WeatherProviding {
-    @Published private var lastUpdateTime: Date?
     private(set) var fetchCount = 0
     private(set) var originalRequestFinished = false
     private var originalRequestContinuation: CheckedContinuation<Void, Never>?
 
     var isLoadingPublisher: AnyPublisher<Bool, Never> {
         Just(false).eraseToAnyPublisher()
-    }
-
-    var lastUpdateTimePublisher: AnyPublisher<Date?, Never> {
-        $lastUpdateTime.eraseToAnyPublisher()
     }
 
     func fetchCurrentWeather(
@@ -612,7 +621,6 @@ private final class LocationDelayWeatherProvider: WeatherProviding {
             return WeatherData(temperature: 60, feelsLike: 60, humidity: 50)
         }
 
-        lastUpdateTime = Date()
         return WeatherData(temperature: 74, feelsLike: 74, humidity: 50)
     }
 

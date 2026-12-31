@@ -26,27 +26,32 @@ enum LocationDisplayFormatter {
     }
 
     static func reverseGeocodedName(for location: CLLocation) async -> String {
+        await placeName(for: location) ?? currentLocationLabel
+    }
+
+    /// The place name, or `nil` when the lookup fails or finds only an exact address.
+    static func placeName(for location: CLLocation) async -> String? {
         let key = String(format: "%.2f,%.2f", location.coordinate.latitude, location.coordinate.longitude)
         if let lastGeocodedName, lastGeocodedName.key == key {
             return lastGeocodedName.name
         }
 
         guard let request = MKReverseGeocodingRequest(location: location) else {
-            return currentLocationLabel
+            return nil
         }
 
         let epoch = cacheEpoch
         do {
             let mapItems = try await request.mapItems
-            guard let name = mapItems.compactMap(displayName(from:)).first else {
-                return currentLocationLabel
+            guard let name = mapItems.compactMap(displayName(from:)).first(where: { $0 != currentLocationLabel }) else {
+                return nil
             }
             if epoch == cacheEpoch {
                 lastGeocodedName = (key, name)
             }
             return name
         } catch {
-            return currentLocationLabel
+            return nil
         }
     }
 

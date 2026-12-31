@@ -5,6 +5,7 @@
 //  Created by Wesley Keetch on 6/3/26.
 //
 
+import CoreLocation
 import Foundation
 import Testing
 @testable import SunHat
@@ -49,5 +50,16 @@ struct LocationDisplayFormatterTests {
         )
 
         #expect(displayName == String(localized: "Current Location", comment: "Displayed in place of an exact location when using GPS"))
+    }
+
+    @Test("A failed lookup gives no place name, so a label is never saved as one")
+    func failedLookupHasNoPlaceName() async {
+        let nowhere = CLLocation(latitude: 200, longitude: 400)
+
+        #expect(await LocationDisplayFormatter.placeName(for: nowhere) == nil)
+        #expect(
+            await LocationDisplayFormatter.reverseGeocodedName(for: nowhere)
+                == String(localized: "Current Location", comment: "Displayed in place of an exact location when using GPS")
+        )
     }
 }

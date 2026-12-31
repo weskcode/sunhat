@@ -18,7 +18,6 @@ final class LocationManagementViewModel: NSObject, ObservableObject {
     // MARK: - Published Properties
     
     @Published var currentLocation: CLLocation?
-    @Published var currentLocationName: String = String(localized: "Getting location…", comment: "Placeholder location name while the current location is being resolved")
     @Published var currentLocationAccuracy: String = "Unknown"
     @Published var authorizationStatus: CLAuthorizationStatus = .notDetermined
     @Published var locationServicesEnabled: Bool = true
@@ -151,7 +150,6 @@ final class LocationManagementViewModel: NSObject, ObservableObject {
 
         isLoadingCurrentLocation = true
         locationError = nil
-        currentLocationName = String(localized: "Getting location…", comment: "Placeholder location name while the current location is being resolved")
 
         logger.info("Starting location update")
         locationManager.startUpdatingLocation()
@@ -195,7 +193,6 @@ final class LocationManagementViewModel: NSObject, ObservableObject {
             logger.info("Using recent location after timeout")
             processLocationUpdate(lastLocation)
         } else {
-            currentLocationName = "Location unavailable"
             currentLocationAccuracy = "Unknown"
         }
     }
@@ -203,33 +200,6 @@ final class LocationManagementViewModel: NSObject, ObservableObject {
     private func processLocationUpdate(_ location: CLLocation) {
         currentLocation = location
         updateLocationAccuracy(location)
-
-        Task {
-            // iOS 26: Use MKLocalSearch.Request for reverse geocoding instead of deprecated CLGeocoder
-            // Note: MKReverseGeocodingRequest was introduced in iOS 18 but may have limited API
-            // Using MKLocalSearch with coordinates as a more reliable alternative
-            let request = MKLocalSearch.Request()
-            request.resultTypes = [.address]
-            request.region = MKCoordinateRegion(
-                center: location.coordinate,
-                span: MKCoordinateSpan(latitudeDelta: 0.001, longitudeDelta: 0.001)
-            )
-
-            do {
-                let search = MKLocalSearch(request: request)
-                let response = try await search.start()
-
-                if let mapItem = response.mapItems.first {
-                    // Use mapItem.name for formatted location name (non-deprecated)
-                    self.currentLocationName = mapItem.name ?? "Unknown Location"
-                } else {
-                    self.currentLocationName = "Unknown Location"
-                }
-            } catch {
-                self.logger.error("Reverse geocoding failed: \(error.localizedDescription)")
-                self.currentLocationName = "Unknown Location"
-            }
-        }
 
         // Add to history
         addToLocationHistory(location, name: "Current Location", source: .gps)
@@ -561,16 +531,13 @@ extension LocationManagementViewModel: CLLocationManagerDelegate {
                 self.timer = nil
                 self.isLoadingCurrentLocation = false
                 self.locationError = .permissionDenied
-                self.currentLocationName = "Location access denied"
                 self.currentLocationAccuracy = "Unknown"
 
             case .notDetermined:
-                self.currentLocationName = "Location permission needed"
                 self.currentLocationAccuracy = "Unknown"
 
             @unknown default:
                 self.locationError = .unknown
-                self.currentLocationName = "Location unavailable"
                 self.currentLocationAccuracy = "Unknown"
             }
         }
@@ -586,7 +553,6 @@ extension LocationManagementViewModel: CLLocationManagerDelegate {
             self.locationServicesEnabled = isEnabled
             if !isEnabled {
                 self.locationError = .locationServicesDisabled
-                self.currentLocationName = "Location services disabled"
                 self.currentLocationAccuracy = "Unknown"
             }
         }
@@ -638,20 +604,15 @@ extension LocationManagementViewModel: CLLocationManagerDelegate {
                 switch clError.code {
                 case .denied:
                     self.locationError = .permissionDenied
-                    self.currentLocationName = "Location access denied"
                 case .network:
                     self.locationError = .networkError
-                    self.currentLocationName = "Network error"
                 case .locationUnknown:
                     self.locationError = .locationUnavailable
-                    self.currentLocationName = "Location unavailable"
                 default:
                     self.locationError = .unknown
-                    self.currentLocationName = "Location error"
                 }
             } else {
                 self.locationError = .unknown
-                self.currentLocationName = "Location error"
             }
             
             self.currentLocationAccuracy = "Unknown"

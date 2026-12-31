@@ -14,13 +14,7 @@ final class DashboardUITests: XCTestCase {
 
     @MainActor
     private func launchApp() -> XCUIApplication {
-        let app = XCUIApplication()
-        app.launch()
-
-        // Wait for splash screen to dismiss before interacting with UI.
-        let homeTab = app.tabBars.buttons["Home"]
-        _ = homeTab.waitForExistence(timeout: 5)
-        return app
+        XCUIApplication.launchedToHome()
     }
 
     // MARK: - Navigation Tests
@@ -208,46 +202,15 @@ final class DashboardUITests: XCTestCase {
     @MainActor
     func testCreateReminderButton() throws {
         let app = launchApp()
-        // Find the floating action button (FAB) or create button
-        let createButton = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Create'")).firstMatch
-        let fabButton = app.buttons.matching(identifier: "QuickCreateFAB").firstMatch
+        app.tabBars.buttons["New Task"].tap()
 
-        let button = createButton.exists ? createButton : fabButton
+        let sheet = app.navigationBars["New Task"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "Creation sheet should open")
+        XCTAssertTrue(app.textFields["Title"].waitForExistence(timeout: 5), "Title field should appear in creation sheet")
+        XCTAssertFalse(sheet.buttons["Create"].isEnabled, "Create should stay disabled until the task has a title")
 
-        if button.exists {
-            button.tap()
-
-            // Wait for streamlined reminder creation sheet
-            let closeButton = app.buttons["Close"]
-            if closeButton.waitForExistence(timeout: 3) {
-                // Verify key form elements exist
-                let titleField = app.textFields["Reminder Title"]
-                if titleField.waitForExistence(timeout: 2) {
-                    XCTAssertTrue(titleField.exists, "Title field should appear in creation sheet")
-                }
-
-                // Verify color picker section
-                let colorLabel = app.staticTexts["Color"]
-                if colorLabel.exists {
-                    XCTAssertTrue(colorLabel.exists, "Color picker should appear")
-                }
-
-                // Verify icon picker section
-                let iconLabel = app.staticTexts["Icon"]
-                if iconLabel.exists {
-                    XCTAssertTrue(iconLabel.exists, "Icon picker should appear")
-                }
-
-                // Verify location section
-                let locationLabel = app.staticTexts["Location"]
-                if locationLabel.exists {
-                    XCTAssertTrue(locationLabel.exists, "Location selector should appear")
-                }
-
-                // Dismiss sheet
-                closeButton.tap()
-            }
-        }
+        sheet.buttons["Cancel"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "Cancel should close the creation sheet")
     }
 
     // MARK: - Pull to Refresh Tests
@@ -334,8 +297,7 @@ final class DashboardUITests: XCTestCase {
     @MainActor
     func testLaunchPerformance() throws {
         measure(metrics: [XCTApplicationLaunchMetric()]) {
-            let app = XCUIApplication()
-            app.launch()
+            XCUIApplication.pastOnboarding().launch()
         }
     }
 
